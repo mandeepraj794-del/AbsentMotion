@@ -13,10 +13,76 @@ import javax.crypto.spec.GCMParameterSpec
 class AiCredentialStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    fun hasKey(): Boolean = prefs.contains(KEY_ENTRY)
+    init {
+        migrateLegacyGeminiKey()
+    }
 
-    fun readKey(): CharArray? {
-        val encoded = prefs.getString(KEY_ENTRY, null) ?: return null
+    fun hasKey(provider: AiProviderKind = AiProviderKind.GEMINI): Boolean =
+        (0 until AiModelsConfig.MAX_KEY_SLOTS).any { hasKeySlot(provider, it) }
+
+    fun hasKeySlot(provider: AiProviderKind, slot: Int): Boolean =
+        prefs.contains(slotKey(provider, slot))
+
+    fun maskedSuffix(provider: AiProviderKind, slot: Int): String? =
+        prefs.getString(suffixKey(provider, slot), null)
+
+    fun activeSlots(provider: AiProviderKind): List<Int> =
+        (0 until AiModelsConfig.MAX_KEY_SLOTS).filter { hasKeySlot(provider, it) }
+
+    fun readKey(provider: AiProviderKind = AiProviderKind.GEMINI, slot: Int = -1): CharArray? {
+        if (slot >= 0) return decryptKey(slotKey(provider, slot))
+        for (i in 0 until AiModelsConfig.MAX_KEY_SLOTS) {
+            val found = decryptKey(slotKey(provider, i))
+            if (found != null && found.isNotEmpty()) return found
+        }
+        return null
+    }
+
+    fun saveKey(keyChars: CharArray, provider: AiProviderKind = AiProviderKind.GEMINI, slot: Int = 0) {
+        val safeSlot = slot.coerceIn(0, AiModelsConfig.MAX_KEY_SLOTS - 1)
+        val raw = String(keyChars).trim()
+        val plain = raw.toByteArray(Charsets.UTF_8)
+        val suffix = if (raw.length >= 4) "••••${raw.takeLast(4)}" else "••••"
+        try {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
+            val iv = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
+            val encrypted = Base64.encodeToString(cipher.doFinal(plain), Base64.NO_WRAP)
+            prefs.edit()
+                .putString(slotKey(provider, safeSlot), "$iv:$encrypted")
+                .putString(suffixKey(provider, safeSlot), suffix)
+                .apply()
+        } finally {
+            plain.fill(0)
+        }
+    }
+
+    fun clearKey(provider: AiProviderKind = AiProviderKind.GEMINI, slot: Int = -1) {
+        val editor = prefs.edit()
+        if (slot >= 0) {
+            editor.remove(slotKey(provider, slot)).remove(suffixKey(provider, slot))
+        } else {
+            for (i in 0 until AiModelsConfig.MAX_KEY_SLOTS) {
+                editor.remove(slotKey(provider, i)).remove(suffixKey(provider, i))
+            }
+        }
+        editor.apply()
+    }
+
+    private fun migrateLegacyGeminiKey() {
+        val legacy = prefs.getString(LEGACY_GEMINI_KEY, null) ?: return
+        val firstSlot = slotKey(AiProviderKind.GEMINI, 0)
+        if (!prefs.contains(firstSlot)) {
+            prefs.edit()
+                .putString(firstSlot, legacy)
+                .putString(suffixKey(AiProviderKind.GEMINI, 0), "••••saved")
+                .remove(LEGACY_GEMINI_KEY)
+                .apply()
+        }
+    }
+
+    private fun decryptKey(prefName: String): CharArray? {
+        val encoded = prefs.getString(prefName, null) ?: return null
         return runCatching {
             val parts = encoded.split(":")
             if (parts.size != 2) return null
@@ -28,22 +94,11 @@ class AiCredentialStore(context: Context) {
         }.getOrNull()
     }
 
-    fun saveKey(keyChars: CharArray) {
-        val plain = String(keyChars).toByteArray(Charsets.UTF_8)
-        try {
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
-            val iv = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
-            val encrypted = Base64.encodeToString(cipher.doFinal(plain), Base64.NO_WRAP)
-            prefs.edit().putString(KEY_ENTRY, "$iv:$encrypted").apply()
-        } finally {
-            plain.fill(0)
-        }
-    }
+    private fun slotKey(provider: AiProviderKind, slot: Int): String =
+        "enc_${provider.id}_slot_$slot"
 
-    fun clearKey() {
-        prefs.edit().remove(KEY_ENTRY).apply()
-    }
+    private fun suffixKey(provider: AiProviderKind, slot: Int): String =
+        "sfx_${provider.id}_slot_$slot"
 
     private fun getOrCreateSecretKey(): SecretKey {
         val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
@@ -64,7 +119,7 @@ class AiCredentialStore(context: Context) {
 
     private companion object {
         const val PREFS_NAME = "am_ai_assistant_secrets"
-        const val KEY_ENTRY = "gemini_api_key_enc"
+        const val LEGACY_GEMINI_KEY = "gemini_api_key_enc"
         const val KEYSTORE_PROVIDER = "AndroidKeyStore"
         const val KEY_ALIAS = "absentmotion_ai_assistant_aes"
         const val TRANSFORMATION = "AES/GCM/NoPadding"

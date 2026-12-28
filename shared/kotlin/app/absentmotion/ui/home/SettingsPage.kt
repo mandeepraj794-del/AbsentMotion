@@ -226,6 +226,11 @@ private fun BubbleDivider() {
     Box(Modifier.fillMaxWidth().padding(start = 66.dp, end = 16.dp).height(1.dp).background(Am.HomeLine.copy(alpha = 0.65f)))
 }
 
+object ApiSettingsSlot {
+    var row: (@Composable () -> Unit)? = null
+    var inlineInAi: (@Composable () -> Unit)? = null
+}
+
 @Composable
 private fun Main(
     settings: AppSettings, scroll: ScrollState, onOpen: (SettingsSection) -> Unit, onWhatsNew: () -> Unit,
@@ -241,6 +246,7 @@ private fun Main(
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Appear(0) { AppCard(settings, onWhatsNew) }
             Appear(1) { WideTile(SettingsSection.Customization, swatches = true) { onOpen(SettingsSection.Customization) } }
+            ApiSettingsSlot.row?.let { slot -> Appear(2) { slot() } }
             Appear(2) {
                 SettingsBubble {
                     primarySections.forEachIndexed { idx, section ->
@@ -395,7 +401,10 @@ private fun Page(
                     }
                     Appear(4) { SettingsBubble { Column(Modifier.padding(vertical = 4.dp)) { ProjectNewRows(settings) } } }
                 }
-                SettingsSection.Ai -> Appear(1) { SettingsBubble { Column(Modifier.padding(vertical = 6.dp)) { AiRows() } } }
+                SettingsSection.Ai -> {
+                    ApiSettingsSlot.inlineInAi?.let { slot -> Appear(1) { slot() } }
+                    Appear(2) { SettingsBubble { Column(Modifier.padding(vertical = 6.dp)) { AiRows() } } }
+                }
                 SettingsSection.Backup -> Appear(1) { SettingsBubble { Column(Modifier.padding(vertical = 6.dp)) { BackupRows(settings, onRestored) } } }
                 SettingsSection.Help -> Appear(1) {
                     SettingsBubble {

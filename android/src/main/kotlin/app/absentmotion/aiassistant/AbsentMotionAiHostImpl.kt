@@ -58,10 +58,11 @@ class AbsentMotionAiBridge(
     override fun currentScreenName(): String = screenLabel()
 
     override fun appStateSummary(): String = buildString {
+        val activeProvider = prefs.selectedProvider
+        val slotCount = credentials.activeSlots(activeProvider).size
         append("Current screen: ${screenLabel()}\n")
-        append("AI model: ${GeminiConfig.DEFAULT_MODEL}\n")
-        append("API key saved: ${credentials.hasKey()}\n")
-        append("Floating AI icon enabled: ${prefs.floatingEnabled}\n")
+        append("AI Provider: ${activeProvider.label} | Auto-free model: ${prefs.autoFreeModel} | Saved keys: $slotCount/${AiModelsConfig.MAX_KEY_SLOTS}\n")
+        append("Floating AI icon enabled: ${prefs.floatingEnabled} | Voice replies: ${prefs.voiceRepliesEnabled} (${prefs.voiceName})\n")
         val ed = editor()
         if (ed == null) {
             val count = runCatching { store().list().size }.getOrDefault(0)
@@ -200,6 +201,12 @@ class AbsentMotionAiBridge(
                 prefs.floatingEnabled = on
                 uiRefresh()
                 ToolStepResult(true, "Floating AI icon turned ${if (on) "ON" else "OFF"}.")
+            }
+            "voice_replies" -> {
+                val on = v.equals("true", ignoreCase = true)
+                prefs.voiceRepliesEnabled = on
+                uiRefresh()
+                ToolStepResult(true, "Voice replies turned ${if (on) "ON" else "OFF"}.")
             }
             "looping_play" -> {
                 s.loopingPlay = v.equals("true", ignoreCase = true)

@@ -41,23 +41,23 @@ object GeminiErrorMapper {
         val parsed = parseGoogleErrorMessage(rawBody)
         val lower = (parsed + " " + rawBody).lowercase()
         val message = when {
-            code == 400 && (lower.contains("api_key_invalid") || lower.contains("api key not valid")) ->
-                "Invalid Gemini API key. Open Settings, check your key, and tap 'Test & Save'."
+            code == 400 && (lower.contains("api_key_invalid") || lower.contains("api key not valid") || lower.contains("invalid_api_key")) ->
+                "Invalid API key. Open App Settings → API Settings, check your key, and tap 'Test & Save'."
             code == 401 || code == 403 ->
-                if (lower.contains("api key") || lower.contains("permission") || lower.contains("unauthenticated")) {
-                    "Invalid or unauthorized Gemini API key (HTTP $code). Verify your key in Google AI Studio."
+                if (lower.contains("api key") || lower.contains("permission") || lower.contains("unauthenticated") || lower.contains("unauthorized") || lower.contains("invalid")) {
+                    "Invalid or unauthorized API key (HTTP $code). Verify your key and try another backup slot."
                 } else {
-                    "Access denied by Gemini API (HTTP $code). ${parsed.ifBlank { fallbackMessage.orEmpty() }}"
+                    "Access denied by AI API (HTTP $code). ${parsed.ifBlank { fallbackMessage.orEmpty() }}"
                 }
-            code == 429 || lower.contains("resource_exhausted") || lower.contains("quota") ->
-                "Gemini API quota exceeded or rate limit reached (HTTP 429). Wait a moment or check quota in Google AI Studio."
+            code == 429 || lower.contains("resource_exhausted") || lower.contains("quota") || lower.contains("rate_limit") ->
+                "API quota exceeded or rate limit reached (HTTP 429). Add a backup key (Key 2/3) or try again shortly."
             code == 404 ->
-                "Gemini model '${GeminiConfig.DEFAULT_MODEL}' was not found or is unavailable for this key (HTTP 404)."
+                "Selected model was not found or unavailable for this key (HTTP 404). Enable Auto-Select Free Model."
             code in 500..599 ->
-                "Gemini servers are temporarily unavailable (HTTP $code). Please try again shortly."
-            parsed.isNotBlank() -> "Gemini error (HTTP $code): $parsed"
-            !fallbackMessage.isNullOrBlank() -> "Gemini error (HTTP $code): $fallbackMessage"
-            else -> "Gemini request failed with HTTP $code."
+                "AI server is temporarily unavailable (HTTP $code). Please try again shortly."
+            parsed.isNotBlank() -> "API error (HTTP $code): $parsed"
+            !fallbackMessage.isNullOrBlank() -> "API error (HTTP $code): $fallbackMessage"
+            else -> "AI request failed with HTTP $code."
         }
         return GeminiApiException(httpCode = code, userMessage = message)
     }

@@ -284,6 +284,8 @@ class MainActivity : ComponentActivity() {
         CrashLogs.install(this)
         CrashLogs.graphicsMb = { android.os.Debug.MemoryInfo().also(android.os.Debug::getMemoryInfo).getMemoryStat("summary.graphics")?.toLongOrNull()?.div(1024).let { maxOf(it ?: -1L, app.absentmotion.engine.NativeEngine.nativeGraphicsMegabytes().toLong().takeIf { mb -> mb > 0 } ?: -1L) } }
         app.absentmotion.library.StallWatch.start(this)
+        app.absentmotion.ui.home.ApiSettingsSlot.row = { app.absentmotion.aiassistant.ApiSettingsEntryCard(aiAssistant) }
+        app.absentmotion.ui.home.ApiSettingsSlot.inlineInAi = { app.absentmotion.aiassistant.ApiSettingsEntryCard(aiAssistant) }
         crashSaver = RecoveryHandler.install(recovery) { editor?.let { it.projectId to it.project } }
         val reopen = savedInstanceState?.getString(OPEN_PROJECT)
         lifecycleScope.launch {
@@ -1175,6 +1177,9 @@ class MainActivity : ComponentActivity() {
         if (app.absentmotion.ui.home.DeviceSend.changed === sendChanged) app.absentmotion.ui.home.DeviceSend.changed = {}
         if (Updater.calm == ::updateCalm) Updater.calm = { false }
         app.absentmotion.export.ExportEngine.release(engine)
+        aiAssistant.release()
+        app.absentmotion.ui.home.ApiSettingsSlot.row = null
+        app.absentmotion.ui.home.ApiSettingsSlot.inlineInAi = null
     }
 
     private fun watchMemory() {

@@ -398,14 +398,15 @@ class AbsentMotionToolBox(private val host: AiAssistantHost) {
         ),
         AiToolDefinition(
             name = "clear_api_key",
-            description = "Delete the saved encrypted Gemini API key from Android Keystore. Always requires user confirmation.",
+            description = "Delete saved encrypted API keys for the active AI provider from Android Keystore. Always requires user confirmation.",
             risk = ToolRisk.DESTRUCTIVE,
-            confirmTitle = "Remove Saved Gemini Key?",
+            confirmTitle = "Remove Saved API Keys?",
             parametersJson = emptyObject(),
             execute = {
-                host.credentials.clearKey()
+                val active = host.prefs.selectedProvider
+                host.credentials.clearKey(active)
                 host.onUiChanged()
-                ToolStepResult(true, "Saved Gemini API key deleted.")
+                ToolStepResult(true, "Saved ${active.label} API keys deleted.")
             },
         ),
         AiToolDefinition(
