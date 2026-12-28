@@ -214,6 +214,46 @@ class MainActivity : ComponentActivity() {
     private val deskBurger: @androidx.compose.runtime.Composable () -> Unit = {
         app.absentmotion.desk.DeskBurger(Am.TopBar.luminance() > 0.5f) { app.absentmotion.desk.deskMenus(deskMenu) }
     }
+    private val aiAssistantHost by lazy {
+        app.absentmotion.aiassistant.AbsentMotionAiBridge(
+            appContext = applicationContext,
+            store = { store },
+            settings = { settings },
+            engine = { engine },
+            editor = { editor },
+            screenLabel = {
+                when {
+                    deskSheet != null -> deskSheet?.name?.lowercase().orEmpty()
+                    editor?.exportOpen == true || exportingFromList != null -> "export"
+                    editor != null -> "editor"
+                    editingTemplate != null -> "template_editor"
+                    firstRun != null -> "onboarding"
+                    else -> "home"
+                }
+            },
+            onOpenProject = { id -> open(id) },
+            onCloseEditor = { closeEditor() },
+            onOpenSheet = { target ->
+                val next = when (target) {
+                    "settings" -> DeskSheet.Settings
+                    "help" -> DeskSheet.Help
+                    "shortcuts" -> DeskSheet.Shortcuts
+                    "about" -> DeskSheet.About
+                    "crash_logs" -> DeskSheet.CrashLogs
+                    else -> null
+                }
+                if (next != null) { deskSheet = next; true } else false
+            },
+            onOpenMediaPicker = { MediaPicks.openFiles() },
+            onOpenImportPicker = { projectPicker.launch(HomeProjectFileTypes) },
+            onProjectsChanged = { projectsChanged++ },
+            onOpenSettingsOverlay = { aiAssistant.openSettingsView() },
+            onStartActivity = { intent -> startActivity(intent) },
+            aiModelsDir = { getExternalFilesDir(null)?.resolve("ai") },
+            uiRefresh = { aiAssistant.syncState() },
+        )
+    }
+    private val aiAssistant by lazy { app.absentmotion.aiassistant.AiAssistantController(aiAssistantHost) }
     internal var afterImport: () -> Unit = {}
 
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(newBase.inAppLanguage())
@@ -484,6 +524,7 @@ class MainActivity : ComponentActivity() {
                     homeFree = homeFree,
                     onOpen = ::open, onCloseEditor = ::closeEditor, onChanged = { projectsChanged++ },
                 )
+                app.absentmotion.aiassistant.AiAssistantOverlayHost(aiAssistant)
             }
         } }
         }
