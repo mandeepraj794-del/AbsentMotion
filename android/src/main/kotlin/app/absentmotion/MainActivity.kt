@@ -214,7 +214,7 @@ class MainActivity : ComponentActivity() {
     private val deskBurger: @androidx.compose.runtime.Composable () -> Unit = {
         app.absentmotion.desk.DeskBurger(Am.TopBar.luminance() > 0.5f) { app.absentmotion.desk.deskMenus(deskMenu) }
     }
-    private val aiAssistantHost by lazy {
+    private val aiAssistantHost: app.absentmotion.aiassistant.AiAssistantHost by lazy {
         app.absentmotion.aiassistant.AbsentMotionAiBridge(
             appContext = applicationContext,
             store = { store },
@@ -253,7 +253,7 @@ class MainActivity : ComponentActivity() {
             uiRefresh = { aiAssistant.syncState() },
         )
     }
-    private val aiAssistant by lazy { app.absentmotion.aiassistant.AiAssistantController(aiAssistantHost) }
+    private val aiAssistant: app.absentmotion.aiassistant.AiAssistantController by lazy { app.absentmotion.aiassistant.AiAssistantController(aiAssistantHost) }
     internal var afterImport: () -> Unit = {}
 
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(newBase.inAppLanguage())

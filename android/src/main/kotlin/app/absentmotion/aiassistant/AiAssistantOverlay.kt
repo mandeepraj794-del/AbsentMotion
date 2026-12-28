@@ -94,7 +94,7 @@ private val ErrorBubbleBorder = Color(0xFFFB7185)
 private val ErrorText = Color(0xFFFECDD3)
 private val MutedText = Color(0xFF94A3B8)
 
-private data class PendingConfirmation(
+data class PendingConfirmation(
     val title: String,
     val message: String,
     val onAnswer: (Boolean) -> Unit,
