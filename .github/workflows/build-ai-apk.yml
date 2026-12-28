@@ -56,6 +56,22 @@ jobs:
         run: |
           if [ ! -f third_party/skia/out/android-arm64-compat/libskia.a ]; then
             tools/build_skia.sh compat
+          elif [ ! -f third_party/skia/include/core/SkBlendMode.h ]; then
+            ROOT="$PWD"
+            mv third_party/skia/out/android-arm64-compat /tmp/skia_cached_out
+            rm -rf third_party/skia
+            git init -q third_party/skia
+            git -C third_party/skia remote add origin https://skia.googlesource.com/skia
+            git -C third_party/skia fetch -q --depth 1 origin 95ee33d7ec7791ab9c071675710a14fe6408ae4f
+            git -C third_party/skia checkout -q FETCH_HEAD
+            python3 "$ROOT/tools/skia_sync.py" "$ROOT/third_party/skia"
+            for p in "$ROOT"/tools/skia-patches/*.patch; do
+              if git -C third_party/skia apply --check "$p" 2>/dev/null; then
+                git -C third_party/skia apply "$p"
+              fi
+            done
+            mkdir -p third_party/skia/out
+            mv /tmp/skia_cached_out third_party/skia/out/android-arm64-compat
           fi
       - name: Build compat release APK
         run: |
