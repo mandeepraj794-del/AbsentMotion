@@ -190,6 +190,7 @@ class MainActivity : ComponentActivity() {
     internal var memoryLow: () -> Boolean = { false }
     private var deskNewTick by mutableIntStateOf(0)
     private var deskSheet by mutableStateOf<DeskSheet?>(null)
+    private var openSettingsToApiTick by mutableIntStateOf(0)
     private val deskMenu = object : app.absentmotion.desk.DeskMenuHost {
         override val context: Context get() = this@MainActivity
         override val editor: EditorState? get() = this@MainActivity.editor
@@ -247,7 +248,11 @@ class MainActivity : ComponentActivity() {
             onOpenMediaPicker = { MediaPicks.openFiles() },
             onOpenImportPicker = { projectPicker.launch(HomeProjectFileTypes) },
             onProjectsChanged = { projectsChanged++ },
-            onOpenSettingsOverlay = { aiAssistant.openSettingsView() },
+            onOpenSettingsOverlay = {
+                aiAssistant.panelOpen = false
+                openSettingsToApiTick++
+                deskSheet = DeskSheet.Settings
+            },
             onStartActivity = { intent -> startActivity(intent) },
             aiModelsDir = { getExternalFilesDir(null)?.resolve("ai") },
             uiRefresh = { aiAssistant.syncState() },
@@ -284,8 +289,9 @@ class MainActivity : ComponentActivity() {
         CrashLogs.install(this)
         CrashLogs.graphicsMb = { android.os.Debug.MemoryInfo().also(android.os.Debug::getMemoryInfo).getMemoryStat("summary.graphics")?.toLongOrNull()?.div(1024).let { maxOf(it ?: -1L, app.absentmotion.engine.NativeEngine.nativeGraphicsMegabytes().toLong().takeIf { mb -> mb > 0 } ?: -1L) } }
         app.absentmotion.library.StallWatch.start(this)
-        app.absentmotion.ui.home.ApiSettingsSlot.row = { app.absentmotion.aiassistant.ApiSettingsEntryCard(aiAssistant) }
-        app.absentmotion.ui.home.ApiSettingsSlot.inlineInAi = { app.absentmotion.aiassistant.ApiSettingsEntryCard(aiAssistant) }
+        app.absentmotion.ui.home.ApiSettingsSlot.row = { onOpen -> app.absentmotion.aiassistant.ApiSettingsEntryCard(aiAssistant, onOpen) }
+        app.absentmotion.ui.home.ApiSettingsSlot.inlineInAi = { onOpen -> app.absentmotion.aiassistant.ApiSettingsEntryCard(aiAssistant, onOpen) }
+        app.absentmotion.ui.home.ApiSettingsSlot.page = { onBack -> app.absentmotion.aiassistant.ApiSettingsNativePage(aiAssistant, onBack) }
         crashSaver = RecoveryHandler.install(recovery) { editor?.let { it.projectId to it.project } }
         val reopen = savedInstanceState?.getString(OPEN_PROJECT)
         lifecycleScope.launch {
@@ -545,7 +551,7 @@ class MainActivity : ComponentActivity() {
     @androidx.compose.runtime.Composable
     private fun DeskSheetHost(sheet: DeskSheet, onClose: () -> Unit) {
         when (sheet) {
-            DeskSheet.Settings -> CompositionLocalProvider(LocalTablet provides isTablet(LocalConfiguration.current.smallestScreenWidthDp)) { app.absentmotion.ui.home.SettingsPage(settings, onRestored = { projectsChanged++ }, onClose = onClose) }
+            DeskSheet.Settings -> CompositionLocalProvider(LocalTablet provides isTablet(LocalConfiguration.current.smallestScreenWidthDp)) { app.absentmotion.ui.home.SettingsPage(settings, onRestored = { projectsChanged++ }, openApiTick = openSettingsToApiTick, onClose = { openSettingsToApiTick = 0; onClose() }) }
             DeskSheet.Help -> app.absentmotion.ui.home.HelpScreen(onClose = onClose)
             DeskSheet.Shortcuts -> app.absentmotion.ui.home.HelpScreen("keyboard-shortcuts.html", onClose = onClose)
             DeskSheet.About -> app.absentmotion.ui.home.AboutScreen(settings, onClose)
@@ -1180,6 +1186,7 @@ class MainActivity : ComponentActivity() {
         aiAssistant.release()
         app.absentmotion.ui.home.ApiSettingsSlot.row = null
         app.absentmotion.ui.home.ApiSettingsSlot.inlineInAi = null
+        app.absentmotion.ui.home.ApiSettingsSlot.page = null
     }
 
     private fun watchMemory() {

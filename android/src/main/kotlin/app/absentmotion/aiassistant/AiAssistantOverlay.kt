@@ -13,6 +13,12 @@ import android.util.Base64
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,10 +53,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -62,6 +68,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -72,7 +79,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -102,8 +108,8 @@ private val ToolText = Color(0xFF99F6E4)
 private val ErrorBubbleBg = Color(0xFF3B1D2E)
 private val ErrorBubbleBorder = Color(0xFFFB7185)
 private val ErrorText = Color(0xFFFECDD3)
-private val SuccessText = Color(0xFF6EE7B7)
 private val MutedText = Color(0xFF94A3B8)
+private val LiveRed = Color(0xFFF43F5E)
 
 data class PendingConfirmation(
     val title: String,
@@ -115,7 +121,6 @@ class AiAssistantController(val host: AiAssistantHost) {
     val voice = AiVoiceManager(host.appContext, host.credentials, host.prefs)
 
     var panelOpen by mutableStateOf(false)
-    var showSettings by mutableStateOf(false)
     var floatingEnabled by mutableStateOf(host.prefs.floatingEnabled)
     var selectedProvider by mutableStateOf(host.prefs.selectedProvider)
     var autoFreeModel by mutableStateOf(host.prefs.autoFreeModel)
@@ -130,6 +135,7 @@ class AiAssistantController(val host: AiAssistantHost) {
     var pendingAttachment by mutableStateOf<AiAttachment?>(null)
     var settingsStatus by mutableStateOf("")
     var testingSlot by mutableIntStateOf(-1)
+    var fetchingModels by mutableStateOf(false)
     var keyRevision by mutableIntStateOf(0)
     var permRevision by mutableIntStateOf(0)
 
@@ -151,8 +157,8 @@ class AiAssistantController(val host: AiAssistantHost) {
 
     fun openSettingsView() {
         syncState()
-        showSettings = true
-        panelOpen = true
+        panelOpen = false
+        host.openScreen("ai_settings")
     }
 
     fun hasAnyKeyForActive(): Boolean =
@@ -171,6 +177,7 @@ class AiAssistantController(val host: AiAssistantHost) {
     fun setAutoFree(enabled: Boolean) {
         autoFreeModel = enabled
         host.prefs.autoFreeModel = enabled
+        keyRevision++
     }
 
     fun setEndpoint(url: String) {
@@ -200,12 +207,31 @@ class AiAssistantController(val host: AiAssistantHost) {
         voiceName = name
     }
 
+    fun fetchedModelsFor(provider: AiProviderKind): List<String> =
+        host.prefs.fetchedModels(provider)
+
+    fun activeModelId(provider: AiProviderKind = selectedProvider): String {
+        val manual = host.prefs.manualModel(provider).trim()
+        if (!autoFreeModel && manual.isNotEmpty()) return manual
+        val detected = host.prefs.detectedFreeModel(provider).trim()
+        if (detected.isNotEmpty()) return detected
+        return AiModelsConfig.defaultModelsFor(provider).firstOrNull().orEmpty()
+    }
+
+    fun selectManualModel(provider: AiProviderKind, modelId: String) {
+        val clean = modelId.trim()
+        if (clean.isEmpty()) return
+        host.prefs.setManualModel(provider, clean)
+        autoFreeModel = false
+        host.prefs.autoFreeModel = false
+        settingsStatus = "Active model set to: $clean"
+        keyRevision++
+    }
+
     fun currentModelLabel(provider: AiProviderKind = selectedProvider): String {
-        val manual = host.prefs.manualModel(provider)
-        if (!autoFreeModel && manual.isNotBlank()) return manual
-        val detected = host.prefs.detectedFreeModel(provider)
-        if (detected.isNotBlank()) return "$detected (auto)"
-        return AiModelsConfig.defaultModelsFor(provider).firstOrNull()?.let { "$it (auto)" } ?: "auto-detect"
+        val id = activeModelId(provider)
+        if (id.isEmpty()) return "auto-detect"
+        return if (autoFreeModel) "$id (auto)" else id
     }
 
     fun candidateModels(provider: AiProviderKind): List<String> {
@@ -254,9 +280,15 @@ class AiAssistantController(val host: AiAssistantHost) {
                         chars.fill('\u0000')
                     }
                 }
-                if (autoFreeModel && fast.model.isNotBlank()) host.prefs.setDetectedFreeModel(provider, fast.model)
+                if (fast.allModels.isNotEmpty()) {
+                    host.prefs.setFetchedModels(provider, fast.allModels)
+                }
+                if (autoFreeModel && fast.model.isNotBlank()) {
+                    host.prefs.setDetectedFreeModel(provider, fast.model)
+                }
                 keyRevision++
-                settingsStatus = "Connected in ${fast.latencyMs} ms (${fast.model}) & saved encrypted!"
+                val countLabel = if (fast.allModels.isNotEmpty()) " • ${fast.allModels.size} models loaded" else ""
+                settingsStatus = "Connected in ${fast.latencyMs} ms (${fast.model})$countLabel & saved encrypted!"
                 true
             },
             onFailure = { err ->
@@ -266,31 +298,62 @@ class AiAssistantController(val host: AiAssistantHost) {
         )
     }
 
-    suspend fun detectBestFreeModel() {
+    suspend fun detectBestFreeModel(): Boolean {
         val provider = selectedProvider
-        val keyChars = host.credentials.readKey(provider)
-        val key = keyChars?.concatToString().orEmpty()
-        keyChars?.fill('\u0000')
-        if (provider != AiProviderKind.CUSTOM && key.isEmpty()) {
-            settingsStatus = "Add at least one ${provider.label} key first to detect free models."
-            return
+        val slots = host.credentials.activeSlots(provider)
+        val keys = if (provider == AiProviderKind.CUSTOM && slots.isEmpty()) {
+            listOf("")
+        } else {
+            slots.mapNotNull { slot ->
+                val chars = host.credentials.readKey(provider, slot) ?: return@mapNotNull null
+                val str = chars.concatToString()
+                chars.fill('\u0000')
+                str
+            }
+        }
+        if (provider != AiProviderKind.CUSTOM && keys.isEmpty()) {
+            settingsStatus = "Add at least one ${provider.label} key first to fetch models."
+            return false
         }
         if (!GeminiErrorMapper.isNetworkConnected(host.appContext)) {
             settingsStatus = "No internet connection."
-            return
+            return false
         }
-        settingsStatus = "Detecting best free/economy model..."
+        fetchingModels = true
+        settingsStatus = "Fetching available ${provider.label} models..."
         val fallback = AiModelsConfig.defaultModelsFor(provider).firstOrNull().orEmpty()
-        val detected = withContext(Dispatchers.IO) {
-            AiProviderClient(provider, key, customEndpoint).discoverFreeModel(fallback)
+        var lastError: Throwable? = null
+        var loaded: AiProviderClient.FastTestResult? = null
+        for (key in keys) {
+            val res = withContext(Dispatchers.IO) {
+                AiProviderClient(provider, key, customEndpoint).fastTestKey(fallback)
+            }
+            if (res.isSuccess) {
+                loaded = res.getOrNull()
+                break
+            } else {
+                lastError = res.exceptionOrNull()
+            }
         }
-        if (detected.isNotBlank()) {
-            host.prefs.setDetectedFreeModel(provider, detected)
+        fetchingModels = false
+        val fast = loaded
+        if (fast != null) {
+            if (fast.allModels.isNotEmpty()) {
+                host.prefs.setFetchedModels(provider, fast.allModels)
+            }
+            if (fast.model.isNotBlank()) {
+                host.prefs.setDetectedFreeModel(provider, fast.model)
+            }
+            autoFreeModel = true
+            host.prefs.autoFreeModel = true
             keyRevision++
-            settingsStatus = "Auto-selected model: $detected"
-        } else {
-            settingsStatus = "Could not detect a model list. Enter Model ID manually."
+            val count = fast.allModels.size
+            settingsStatus = "Auto-selected ${fast.model} in ${fast.latencyMs} ms ($count models available)"
+            return true
         }
+        settingsStatus = lastError?.let { "Could not fetch models: ${GeminiErrorMapper.fromThrowable(it)}" }
+            ?: "Could not detect a model list. Enter Model ID manually."
+        return false
     }
 
     fun clearSlot(slot: Int) {
@@ -333,7 +396,7 @@ class AiAssistantController(val host: AiAssistantHost) {
         }
         if (provider != AiProviderKind.CUSTOM && keys.isEmpty()) {
             appendMessage(
-                "No ${provider.label} API key saved. Open App Settings → API Settings, add your key (Key 1–3), and tap 'Test & Save'.",
+                "No ${provider.label} API key saved. Tap the Settings gear icon to open App Settings → API Settings & AI Agent, add your key (Key 1–3), and tap 'Test & Save'.",
                 isUser = false,
                 isError = true,
             )
@@ -398,24 +461,26 @@ class AiAssistantController(val host: AiAssistantHost) {
 }
 
 @Composable
-fun ApiSettingsEntryCard(controller: AiAssistantController) {
+fun ApiSettingsEntryCard(controller: AiAssistantController, onOpen: () -> Unit) {
     val active = controller.selectedProvider
     val count = remember(controller.keyRevision, active) { controller.savedCount(active) }
-    val status = "${active.label} • $count/${AiModelsConfig.MAX_KEY_SLOTS} keys • ${if (controller.floatingEnabled) "Bubble ON" else "Bubble OFF"}"
+    val modelCount = remember(controller.keyRevision, active) { controller.fetchedModelsFor(active).size }
+    val modelPart = if (modelCount > 0) " • $modelCount models" else ""
+    val status = "${active.label} • $count/${AiModelsConfig.MAX_KEY_SLOTS} keys$modelPart • ${if (controller.floatingEnabled) "Bubble ON" else "Bubble OFF"}"
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
             .background(Am.Card)
             .border(1.dp, Am.HomeLine.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
-            .clickable { controller.openSettingsView() }
+            .clickable(onClick = onOpen)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(11.dp))
+                .size(38.dp)
+                .clip(RoundedCornerShape(12.dp))
                 .background(Accent.copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center,
         ) {
@@ -423,15 +488,22 @@ fun ApiSettingsEntryCard(controller: AiAssistantController) {
                 painter = painterResource(R.drawable.ai_agent_avatar),
                 contentDescription = "API Settings",
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.size(28.dp).clip(CircleShape),
+                modifier = Modifier.size(30.dp).clip(CircleShape),
             )
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text("API Settings & AI Agent", color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                "API Settings & AI Agent",
+                color = Am.HomeInk,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             Text(status, color = Am.HomeDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text("›", color = Am.HomeMid, fontSize = 22.sp, fontWeight = FontWeight.Light)
+        ChevronVectorIcon(tint = Am.HomeMid, size = 18.dp)
     }
 }
 
@@ -440,6 +512,36 @@ fun AiAssistantOverlayHost(controller: AiAssistantController) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val context = controller.host.appContext
+
+    var isListening by remember { mutableStateOf(false) }
+    var voiceHint by remember { mutableStateOf<String?>(null) }
+    var baseDraft by remember { mutableStateOf("") }
+
+    val liveVoice = remember(context) {
+        LiveVoiceInput(
+            context = context,
+            onPartial = { partial ->
+                controller.promptDraft = listOf(baseDraft, partial).filter { it.isNotEmpty() }.joinToString(" ")
+            },
+            onFinal = { final ->
+                controller.promptDraft = listOf(baseDraft, final).filter { it.isNotEmpty() }.joinToString(" ")
+                voiceHint = null
+            },
+            onState = { listening, err ->
+                isListening = listening
+                if (err != null) voiceHint = err
+            },
+        )
+    }
+
+    DisposableEffect(liveVoice) {
+        onDispose { liveVoice.stop() }
+    }
+    LaunchedEffect(controller.panelOpen) {
+        if (!controller.panelOpen && isListening) {
+            liveVoice.stop()
+        }
+    }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         controller.permRevision++
@@ -497,7 +599,7 @@ fun AiAssistantOverlayHost(controller: AiAssistantController) {
                     }
                     .clickable {
                         controller.syncState()
-                        controller.showSettings = false
+                        voiceHint = null
                         controller.panelOpen = true
                     },
                 contentAlignment = Alignment.Center,
@@ -517,7 +619,10 @@ fun AiAssistantOverlayHost(controller: AiAssistantController) {
                     .fillMaxSize()
                     .background(Color(0x70000000))
                     .imePadding()
-                    .clickable { controller.panelOpen = false },
+                    .clickable {
+                        liveVoice.stop()
+                        controller.panelOpen = false
+                    },
                 contentAlignment = Alignment.BottomCenter,
             ) {
                 Column(
@@ -526,47 +631,72 @@ fun AiAssistantOverlayHost(controller: AiAssistantController) {
                         .widthIn(max = 560.dp)
                         .heightIn(max = 650.dp)
                         .padding(10.dp)
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(24.dp))
                         .background(PanelBg)
-                        .border(1.dp, BorderCol, RoundedCornerShape(20.dp))
+                        .border(1.dp, BorderCol, RoundedCornerShape(24.dp))
                         .clickable(enabled = false) {},
                 ) {
-                    PanelHeader(controller)
+                    PanelHeader(
+                        controller = controller,
+                        onOpenSettings = {
+                            liveVoice.stop()
+                            controller.openSettingsView()
+                        },
+                        onClose = {
+                            liveVoice.stop()
+                            controller.panelOpen = false
+                        },
+                    )
                     Box(Modifier.fillMaxWidth().height(1.dp).background(BorderCol))
-                    if (controller.showSettings) {
-                        ApiSettingsBody(
-                            controller = controller,
-                            onRequestPermissions = { perms -> permLauncher.launch(perms) },
-                        )
-                    } else {
-                        AiChatBody(
-                            controller = controller,
-                            onSend = { scope.launch { controller.submitPrompt(controller.promptDraft) } },
-                            onQuickPrompt = { text -> scope.launch { controller.submitPrompt(text) } },
-                            onAttach = {
-                                if (!hasMediaPermission(context)) {
-                                    permLauncher.launch(mediaPermissions())
-                                }
-                                runCatching { mediaLauncher.launch(arrayOf("image/*", "video/*", "audio/*")) }.onFailure {
-                                    Toast.makeText(context, "File picker unavailable.", Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            onVoice = {
-                                if (!hasMicPermission(context)) {
-                                    permLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
-                                    return@AiChatBody
-                                }
+                    AiChatBody(
+                        controller = controller,
+                        isListening = isListening,
+                        voiceHint = voiceHint,
+                        onStopVoice = { liveVoice.stop() },
+                        onDismissVoiceHint = { voiceHint = null },
+                        onSend = {
+                            if (isListening) liveVoice.stop()
+                            voiceHint = null
+                            scope.launch { controller.submitPrompt(controller.promptDraft) }
+                        },
+                        onQuickPrompt = { text ->
+                            if (isListening) liveVoice.stop()
+                            voiceHint = null
+                            scope.launch { controller.submitPrompt(text) }
+                        },
+                        onAttach = {
+                            if (!hasMediaPermission(context)) {
+                                permLauncher.launch(mediaPermissions())
+                            }
+                            runCatching { mediaLauncher.launch(arrayOf("image/*", "video/*", "audio/*")) }.onFailure {
+                                Toast.makeText(context, "File picker unavailable.", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onVoice = {
+                            if (isListening) {
+                                liveVoice.stop()
+                                return@AiChatBody
+                            }
+                            if (!hasMicPermission(context)) {
+                                permLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+                                return@AiChatBody
+                            }
+                            controller.voice.stop()
+                            voiceHint = null
+                            baseDraft = controller.promptDraft.trim()
+                            val started = liveVoice.start("en-IN")
+                            if (!started) {
                                 val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                                     putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
                                     putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak in Hindi, Hinglish, or English...")
                                 }
                                 runCatching { voiceLauncher.launch(intent) }.onFailure {
-                                    Toast.makeText(context, "Voice input unavailable on this device.", Toast.LENGTH_SHORT).show()
+                                    voiceHint = "Voice input unavailable on this device."
                                 }
-                            },
-                        )
-                    }
+                            }
+                        },
+                    )
                 }
             }
         }
@@ -593,7 +723,11 @@ fun AiAssistantOverlayHost(controller: AiAssistantController) {
 }
 
 @Composable
-private fun PanelHeader(controller: AiAssistantController) {
+private fun PanelHeader(
+    controller: AiAssistantController,
+    onOpenSettings: () -> Unit,
+    onClose: () -> Unit,
+) {
     val screen = controller.host.currentScreenName()
     val modelInfo = remember(controller.selectedProvider, controller.autoFreeModel, controller.keyRevision) {
         "${controller.selectedProvider.label} • ${controller.currentModelLabel()}"
@@ -609,12 +743,12 @@ private fun PanelHeader(controller: AiAssistantController) {
             painter = painterResource(R.drawable.ai_agent_avatar),
             contentDescription = "AI Avatar",
             contentScale = ContentScale.Crop,
-            modifier = Modifier.size(36.dp).clip(CircleShape).border(1.dp, Accent, CircleShape),
+            modifier = Modifier.size(36.dp).clip(CircleShape).border(1.5.dp, Accent, CircleShape),
         )
-        Spacer(Modifier.width(9.dp))
+        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                text = if (controller.showSettings) "API Settings" else "AbsentMotion AI",
+                text = "AbsentMotion AI",
                 color = Color.White,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
@@ -628,345 +762,53 @@ private fun PanelHeader(controller: AiAssistantController) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        HeaderChip(if (controller.voiceRepliesEnabled) "Voice" else "Muted") {
-            controller.setVoiceReplies(!controller.voiceRepliesEnabled)
-        }
-        Spacer(Modifier.width(5.dp))
-        HeaderChip(if (controller.showSettings) "Chat" else "Settings") {
-            controller.showSettings = !controller.showSettings
-        }
-        Spacer(Modifier.width(5.dp))
-        HeaderChip("×") { controller.panelOpen = false }
-    }
-}
-
-@Composable
-private fun HeaderChip(label: String, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(9.dp))
-            .background(Color(0xFF1E294D))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 6.dp),
-    ) {
-        Text(label, color = Color(0xFFE0E7FF), fontSize = 11.sp, fontWeight = FontWeight.Medium)
-    }
-}
-
-@Composable
-private fun ApiSettingsBody(
-    controller: AiAssistantController,
-    onRequestPermissions: (Array<String>) -> Unit,
-) {
-    val scope = rememberCoroutineScope()
-    val context = controller.host.appContext
-    val provider = controller.selectedProvider
-    var manualModelText by remember(provider) { mutableStateOf(controller.host.prefs.manualModel(provider)) }
-    var endpointText by remember { mutableStateOf(controller.customEndpoint) }
-    var slotInput0 by remember(provider) { mutableStateOf("") }
-    var slotInput1 by remember(provider) { mutableStateOf("") }
-    var slotInput2 by remember(provider) { mutableStateOf("") }
-    val slotInputs = listOf(slotInput0, slotInput1, slotInput2)
-    val setSlotInput: (Int, String) -> Unit = { idx, value ->
-        when (idx) {
-            0 -> slotInput0 = value
-            1 -> slotInput1 = value
-            else -> slotInput2 = value
-        }
-    }
-
-    val micOk = remember(controller.permRevision) { hasMicPermission(context) }
-    val notifOk = remember(controller.permRevision) { hasNotifPermission(context) }
-    val mediaOk = remember(controller.permRevision) { hasMediaPermission(context) }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        SettingsCard("AI PROVIDER & AUTO FREE MODEL") {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                AiProviderKind.entries.forEach { kind ->
-                    val active = kind == provider
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (active) Accent else PanelBg)
-                            .border(1.dp, if (active) Accent else BorderCol, RoundedCornerShape(10.dp))
-                            .clickable { controller.selectProvider(kind) }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                    ) {
-                        Text(kind.label, color = Color.White, fontSize = 12.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
-                    }
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.weight(1f)) {
-                    Text("Auto-Select Free Model", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    Text("Active: ${controller.currentModelLabel(provider)}", color = MutedText, fontSize = 11.sp)
-                }
-                Switch(checked = controller.autoFreeModel, onCheckedChange = { controller.setAutoFree(it) })
-            }
-            if (provider == AiProviderKind.CUSTOM) {
-                StyledInput(
-                    value = endpointText,
-                    hint = "https://openrouter.ai/api/v1 or proxy URL",
-                    onChange = {
-                        endpointText = it
-                        controller.setEndpoint(it)
-                    },
-                )
-            }
-            StyledInput(
-                value = manualModelText,
-                hint = "Optional Model ID override (auto when blank)",
-                onChange = {
-                    manualModelText = it
-                    controller.host.prefs.setManualModel(provider, it)
-                },
+        HeaderIconBtn(
+            active = controller.voiceRepliesEnabled,
+            onClick = { controller.setVoiceReplies(!controller.voiceRepliesEnabled) },
+        ) {
+            VolumeVectorIcon(
+                tint = if (controller.voiceRepliesEnabled) Color(0xFFE0E7FF) else MutedText,
+                muted = !controller.voiceRepliesEnabled,
+                size = 17.dp,
             )
-            ActionButton("Detect Best Free Model", secondary = true) {
-                scope.launch { controller.detectBestFreeModel() }
-            }
         }
-
-        SettingsCard("${provider.label.uppercase()} API KEYS (UP TO 3 • AUTO-FAILOVER)") {
-            Text(
-                "No API key is hardcoded inside the app/APK for security. Paste your key once into Key 1 (Default) and optional backup keys in Key 2 / Key 3.",
-                color = MutedText,
-                fontSize = 11.sp,
-            )
-            for (slot in 0 until AiModelsConfig.MAX_KEY_SLOTS) {
-                val hasSlot = remember(controller.keyRevision, provider, slot) { controller.host.credentials.hasKeySlot(provider, slot) }
-                val suffix = remember(controller.keyRevision, provider, slot) { controller.host.credentials.maskedSuffix(provider, slot).orEmpty() }
-                val title = if (slot == 0) "Key 1 (Default)" else "Key ${slot + 1} (Backup)"
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(PanelBg)
-                        .border(1.dp, BorderCol, RoundedCornerShape(10.dp))
-                        .padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text(
-                            if (hasSlot) "Saved $suffix" else "Empty",
-                            color = if (hasSlot) SuccessText else MutedText,
-                            fontSize = 11.sp,
-                        )
-                    }
-                    StyledInput(
-                        value = slotInputs[slot],
-                        hint = if (hasSlot) "Leave blank to re-test saved key" else "Paste API key here...",
-                        password = true,
-                        onChange = { setSlotInput(slot, it) },
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                        Box(Modifier.weight(1f)) {
-                            ActionButton(
-                                label = if (controller.testingSlot == slot) "Testing..." else "Test & Save",
-                                enabled = controller.testingSlot == -1,
-                            ) {
-                                val raw = slotInputs[slot]
-                                scope.launch {
-                                    if (controller.testAndSaveSlot(slot, raw)) {
-                                        setSlotInput(slot, "")
-                                    }
-                                }
-                            }
-                        }
-                        if (hasSlot) {
-                            ActionButton(label = "Clear", danger = true, enabled = controller.testingSlot == -1) {
-                                setSlotInput(slot, "")
-                                controller.clearSlot(slot)
-                            }
-                        }
-                    }
-                }
-            }
-            if (controller.settingsStatus.isNotBlank()) {
-                Text(controller.settingsStatus, color = Color(0xFF38BDF8), fontSize = 12.sp)
-            }
+        Spacer(Modifier.width(6.dp))
+        HeaderIconBtn(active = false, onClick = onOpenSettings) {
+            SettingsVectorIcon(tint = Color(0xFFE0E7FF), size = 17.dp)
         }
-
-        SettingsCard("FLOATING AGENT ICON") {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.weight(1f)) {
-                    Text("Floating AI Icon", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Text("Show draggable AI bubble anywhere in the app", color = MutedText, fontSize = 11.sp)
-                }
-                Switch(checked = controller.floatingEnabled, onCheckedChange = { controller.setFloating(it) })
-            }
+        Spacer(Modifier.width(6.dp))
+        HeaderIconBtn(active = false, onClick = onClose) {
+            CloseVectorIcon(tint = Color(0xFFE0E7FF), size = 14.dp)
         }
-
-        SettingsCard("NATURAL VOICE (NON-ROBOTIC TTS)") {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.weight(1f)) {
-                    Text("Speak AI Replies", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    Text("Read replies aloud in a natural voice", color = MutedText, fontSize = 11.sp)
-                }
-                Switch(checked = controller.voiceRepliesEnabled, onCheckedChange = { controller.setVoiceReplies(it) })
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.weight(1f)) {
-                    Text("Gemini Neural HD Voice", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    Text("Uses ${AiModelsConfig.GEMINI_TTS_MODEL} when Gemini key saved; falls back to best device neural voice", color = MutedText, fontSize = 10.sp)
-                }
-                Switch(checked = controller.useGeminiNeuralVoice, onCheckedChange = { controller.setGeminiNeuralVoice(it) })
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                AiModelsConfig.NATURAL_VOICES.forEach { persona ->
-                    val active = persona == controller.voiceName
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (active) Accent else PanelBg)
-                            .border(1.dp, if (active) Accent else BorderCol, RoundedCornerShape(999.dp))
-                            .clickable { controller.selectVoicePersona(persona) }
-                            .padding(horizontal = 11.dp, vertical = 6.dp),
-                    ) {
-                        Text(persona, color = Color.White, fontSize = 11.sp)
-                    }
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                Box(Modifier.weight(1f)) {
-                    ActionButton("Test Voice", secondary = true) {
-                        scope.launch {
-                            controller.voice.speak(
-                                "Namaste! Main aapka AbsentMotion AI Creative Assistant hoon. Ab meri awaaz pehle se zyada natural aur smooth hai.",
-                                force = true,
-                            )
-                        }
-                    }
-                }
-                ActionButton("Stop", danger = true) { controller.voice.stop() }
-            }
-        }
-
-        SettingsCard("APP PERMISSIONS") {
-            PermRow("Microphone (Voice Input)", micOk) { onRequestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO)) }
-            PermRow("Notifications", notifOk) {
-                if (Build.VERSION.SDK_INT >= 33) onRequestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
-            }
-            PermRow("Media & Upload Access", mediaOk) { onRequestPermissions(mediaPermissions()) }
-            ActionButton("Grant All Permissions", secondary = true) {
-                onRequestPermissions(allPermissions())
-            }
-        }
-
-        Text(
-            "Security: All keys are encrypted with Android Keystore (AES-256-GCM). Keys are never logged, hardcoded, or placed in URLs.",
-            color = Color(0xFF64748B),
-            fontSize = 11.sp,
-        )
     }
 }
 
 @Composable
-private fun SettingsCard(title: String, content: @Composable () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(CardBg)
-            .border(1.dp, BorderCol, RoundedCornerShape(14.dp))
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp),
-    ) {
-        Text(title, color = AccentSoft, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        content()
-    }
-}
-
-@Composable
-private fun StyledInput(
-    value: String,
-    hint: String,
-    password: Boolean = false,
-    onChange: (String) -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(9.dp))
-            .background(Color(0xFF070C18))
-            .border(1.dp, BorderCol, RoundedCornerShape(9.dp))
-            .padding(horizontal = 10.dp, vertical = 9.dp),
-    ) {
-        if (value.isEmpty()) {
-            Text(hint, color = Color(0xFF64748B), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        BasicTextField(
-            value = value,
-            onValueChange = onChange,
-            singleLine = true,
-            textStyle = TextStyle(color = Color.White, fontSize = 12.sp),
-            visualTransformation = if (password) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-            cursorBrush = SolidColor(Accent),
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
-@Composable
-private fun ActionButton(
-    label: String,
-    secondary: Boolean = false,
-    danger: Boolean = false,
-    enabled: Boolean = true,
+private fun HeaderIconBtn(
+    active: Boolean,
     onClick: () -> Unit,
+    content: @Composable () -> Unit,
 ) {
-    val bg = when {
-        !enabled -> Color(0xFF334155)
-        danger -> ErrorBubbleBg
-        secondary -> Color(0xFF1E294D)
-        else -> Accent
-    }
-    val txt = if (danger) ErrorText else Color.White
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(9.dp))
-            .background(bg)
-            .then(if (danger) Modifier.border(1.dp, ErrorBubbleBorder, RoundedCornerShape(9.dp)) else Modifier)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 9.dp),
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(if (active) Accent.copy(alpha = 0.25f) else Color(0xFF1E294D))
+            .border(1.dp, if (active) Accent.copy(alpha = 0.65f) else BorderCol, CircleShape)
+            .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = txt, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-private fun PermRow(label: String, granted: Boolean, onGrant: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Text(label, color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(999.dp))
-                .background(if (granted) ToolBubbleBg else Color(0xFF1E294D))
-                .border(1.dp, if (granted) ToolBubbleBorder else Accent, RoundedCornerShape(999.dp))
-                .clickable(enabled = !granted, onClick = onGrant)
-                .padding(horizontal = 10.dp, vertical = 4.dp),
-        ) {
-            Text(if (granted) "Granted ✓" else "Grant", color = if (granted) ToolText else Color.White, fontSize = 11.sp)
-        }
+        content()
     }
 }
 
 @Composable
 private fun AiChatBody(
     controller: AiAssistantController,
+    isListening: Boolean,
+    voiceHint: String?,
+    onStopVoice: () -> Unit,
+    onDismissVoiceHint: () -> Unit,
     onSend: () -> Unit,
     onQuickPrompt: (String) -> Unit,
     onAttach: () -> Unit,
@@ -976,6 +818,27 @@ private fun AiChatBody(
     LaunchedEffect(controller.messages.size, controller.busy) {
         scroll.animateScrollTo(scroll.maxValue)
     }
+
+    val pulseTransition = rememberInfiniteTransition(label = "micPulse")
+    val pulseScale by pulseTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.12f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(650, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "micScale",
+    )
+    val pulseAlpha by pulseTransition.animateFloat(
+        initialValue = 0.55f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(650, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "micAlpha",
+    )
+
     Column(Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
@@ -989,7 +852,7 @@ private fun AiChatBody(
             if (controller.messages.isEmpty()) {
                 MessageBubble(
                     AiChatEntry(
-                        text = "Namaste! Main aapka AbsentMotion AI Creative Assistant hoon.\n\n• Hindi / Hinglish / English mein text, Mic ya media attach karke command dein\n• Gemini, GPT, Claude aur Custom API support (3 keys auto-failover)\n• Natural non-robotic voice replies + 30+ full app control tools",
+                        text = "Namaste! Main aapka AbsentMotion AI Creative Assistant hoon.\n\n• Hindi / Hinglish / English mein text, live Mic ya media attach karke command dein\n• Gemini, GPT, Claude aur Custom API support (3 keys auto-failover)\n• Settings gear icon dabayein → App Settings ke andar full model list aur keys manage karein",
                         isUser = false,
                     ),
                 )
@@ -1005,6 +868,52 @@ private fun AiChatBody(
             }
         }
 
+        if (isListening) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF2B1020))
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(9.dp)
+                        .clip(CircleShape)
+                        .background(LiveRed.copy(alpha = pulseAlpha)),
+                )
+                Text(
+                    "Listening live... Hindi / Hinglish / English",
+                    color = Color(0xFFFFE4E6),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(LiveRed.copy(alpha = 0.25f))
+                        .border(1.dp, LiveRed.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
+                        .clickable(onClick = onStopVoice)
+                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                ) {
+                    Text("Stop", color = Color(0xFFFFE4E6), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        } else if (!voiceHint.isNullOrBlank()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF1F1630))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(voiceHint, color = ErrorText, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                Text("Dismiss", color = MutedText, fontSize = 11.sp, modifier = Modifier.clickable(onClick = onDismissVoiceHint))
+            }
+        }
+
         controller.pendingAttachment?.let { att ->
             Row(
                 modifier = Modifier
@@ -1013,7 +922,9 @@ private fun AiChatBody(
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Attached: ${att.displayName}", color = AccentSoft, fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                AttachVectorIcon(tint = AccentSoft, size = 14.dp)
+                Spacer(Modifier.width(6.dp))
+                Text(att.displayName, color = AccentSoft, fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("Remove", color = ErrorText, fontSize = 11.sp, modifier = Modifier.clickable { controller.pendingAttachment = null })
             }
         }
@@ -1038,24 +949,58 @@ private fun AiChatBody(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(HeaderBg)
-                .padding(8.dp),
+                .padding(horizontal = 10.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            SmallToolBtn("+", !controller.busy, onAttach)
-            SmallToolBtn("Mic", !controller.busy, onVoice)
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF1E294D))
+                    .border(1.dp, BorderCol, CircleShape)
+                    .clickable(enabled = !controller.busy, onClick = onAttach),
+                contentAlignment = Alignment.Center,
+            ) {
+                AttachVectorIcon(tint = Color(0xFFC7D2FE), size = 18.dp)
+            }
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .scale(if (isListening) pulseScale else 1f)
+                    .clip(CircleShape)
+                    .background(if (isListening) LiveRed.copy(alpha = 0.24f) else Color(0xFF1E294D))
+                    .border(
+                        width = if (isListening) 2.dp else 1.dp,
+                        color = if (isListening) LiveRed.copy(alpha = pulseAlpha) else BorderCol,
+                        shape = CircleShape,
+                    )
+                    .clickable(enabled = !controller.busy, onClick = onVoice),
+                contentAlignment = Alignment.Center,
+            ) {
+                MicVectorIcon(
+                    tint = if (isListening) LiveRed else Color(0xFFC7D2FE),
+                    size = 18.dp,
+                )
+            }
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 38.dp, max = 92.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .heightIn(min = 38.dp, max = 96.dp)
+                    .clip(RoundedCornerShape(20.dp))
                     .background(PanelBg)
-                    .border(1.dp, BorderCol, RoundedCornerShape(10.dp))
-                    .padding(horizontal = 9.dp, vertical = 9.dp),
+                    .border(1.dp, if (isListening) LiveRed.copy(alpha = 0.65f) else BorderCol, RoundedCornerShape(20.dp))
+                    .padding(horizontal = 13.dp, vertical = 9.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (controller.promptDraft.isEmpty()) {
-                    Text("Hindi / Hinglish / English...", color = Color(0xFF64748B), fontSize = 12.sp)
+                    Text(
+                        if (isListening) "Speak now..." else "Ask or command in Hindi / Hinglish / English",
+                        color = Color(0xFF64748B),
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 BasicTextField(
                     value = controller.promptDraft,
@@ -1069,31 +1014,15 @@ private fun AiChatBody(
             }
             Box(
                 modifier = Modifier
-                    .height(38.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .size(38.dp)
+                    .clip(CircleShape)
                     .background(if (controller.busy) Color(0xFF334155) else Accent)
-                    .clickable(enabled = !controller.busy, onClick = onSend)
-                    .padding(horizontal = 12.dp),
+                    .clickable(enabled = !controller.busy, onClick = onSend),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("Send", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                SendVectorIcon(tint = Color.White, size = 18.dp)
             }
         }
-    }
-}
-
-@Composable
-private fun SmallToolBtn(label: String, enabled: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .height(38.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF1E294D))
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 9.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, color = Color(0xFFC7D2FE), fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -1138,14 +1067,14 @@ private fun MessageBubble(entry: AiChatEntry) {
             Box(
                 modifier = Modifier
                     .widthIn(max = 320.dp)
-                    .clip(RoundedCornerShape(if (entry.isToolLog) 9.dp else 13.dp))
+                    .clip(RoundedCornerShape(if (entry.isToolLog) 9.dp else 14.dp))
                     .background(bg)
-                    .border(1.dp, border, RoundedCornerShape(if (entry.isToolLog) 9.dp else 13.dp))
+                    .border(1.dp, border, RoundedCornerShape(if (entry.isToolLog) 9.dp else 14.dp))
                     .padding(horizontal = 11.dp, vertical = if (entry.isToolLog) 5.dp else 8.dp),
             ) {
                 Column {
                     if (entry.attachmentLabel.isNotBlank()) {
-                        Text("📎 ${entry.attachmentLabel}", color = Color(0xFFC7D2FE), fontSize = 10.sp)
+                        Text(entry.attachmentLabel, color = Color(0xFFC7D2FE), fontSize = 10.sp)
                         Spacer(Modifier.height(2.dp))
                     }
                     Text(
@@ -1168,14 +1097,14 @@ private fun MessageBubble(entry: AiChatEntry) {
     }
 }
 
-private fun hasMicPermission(context: Context): Boolean =
+internal fun hasMicPermission(context: Context): Boolean =
     context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
-private fun hasNotifPermission(context: Context): Boolean =
+internal fun hasNotifPermission(context: Context): Boolean =
     Build.VERSION.SDK_INT < 33 ||
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-private fun hasMediaPermission(context: Context): Boolean =
+internal fun hasMediaPermission(context: Context): Boolean =
     if (Build.VERSION.SDK_INT >= 33) {
         context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED ||
             context.checkSelfPermission(Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED ||
@@ -1184,7 +1113,7 @@ private fun hasMediaPermission(context: Context): Boolean =
         context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
     }
 
-private fun mediaPermissions(): Array<String> =
+internal fun mediaPermissions(): Array<String> =
     if (Build.VERSION.SDK_INT >= 33) {
         arrayOf(
             Manifest.permission.READ_MEDIA_IMAGES,
@@ -1195,7 +1124,7 @@ private fun mediaPermissions(): Array<String> =
         arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
     }
 
-private fun allPermissions(): Array<String> = buildList {
+internal fun allPermissions(): Array<String> = buildList {
     add(Manifest.permission.RECORD_AUDIO)
     if (Build.VERSION.SDK_INT >= 33) {
         add(Manifest.permission.POST_NOTIFICATIONS)

@@ -117,7 +117,7 @@ internal enum class SettingsSection(@StringRes val title: Int, @StringRes val su
 private val Ease = tween<Float>(280, easing = FastOutSlowInEasing)
 
 @Composable
-internal fun SettingsPage(settings: AppSettings, onRestored: () -> Unit, onClose: () -> Unit) {
+internal fun SettingsPage(settings: AppSettings, onRestored: () -> Unit, openApiTick: Int = 0, onClose: () -> Unit) {
     var open by remember { mutableStateOf<SettingsSection?>(HomeChrome.settingsSection) }
     LaunchedEffect(HomeChrome.settingsSection) {
         HomeChrome.settingsSection?.let { open = it; HomeChrome.settingsSection = null }
@@ -129,8 +129,12 @@ internal fun SettingsPage(settings: AppSettings, onRestored: () -> Unit, onClose
     var demoNote by remember { mutableStateOf(false) }
     var whatsNew by remember { mutableStateOf(false) }
     var tools by remember { mutableStateOf(false) }
+    var apiPage by remember { mutableStateOf(openApiTick > 0) }
+    LaunchedEffect(openApiTick) {
+        if (openApiTick > 0) apiPage = true
+    }
     val mainScroll = rememberScrollState()
-    BackHandler { if (open != null) open = null else onClose() }
+    BackHandler { if (apiPage) apiPage = false else if (open != null) open = null else onClose() }
     fun choose(section: SettingsSection) {
         when (section) {
             SettingsSection.Tools -> tools = true
@@ -142,13 +146,20 @@ internal fun SettingsPage(settings: AppSettings, onRestored: () -> Unit, onClose
         Box(Modifier.fillMaxSize().presence(slideX = 0.22f).background(Am.HomeBg).clickable(interactionSource = null, indication = null) {}.systemBarsPadding(), contentAlignment = Alignment.TopCenter) {
             androidx.compose.runtime.CompositionLocalProvider(LocalSettingsBubble provides true) {
                 Box(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
-                    AnimatedContent(open, transitionSpec = {
-                        val forward = targetState != null
-                        (slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { if (forward) it / 5 else -it / 5 } + fadeIn(tween(240, 60))) togetherWith
-                            (slideOutHorizontally(tween(300, easing = FastOutSlowInEasing)) { if (forward) -it / 5 else it / 5 } + fadeOut(tween(160)))
-                    }, label = "settings") { page ->
-                        if (page == null) Main(settings, mainScroll, ::choose, { whatsNew = true }, { about = true }, { crashLogs = true }, onClose)
-                        else Page(page, settings, onRestored, { help = true }, { demoNote = it }) { open = null }
+                    AnimatedContent(
+                        targetState = if (apiPage) "api" else open?.name.orEmpty(),
+                        transitionSpec = {
+                            val forward = targetState.isNotEmpty()
+                            (slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { if (forward) it / 5 else -it / 5 } + fadeIn(tween(240, 60))) togetherWith
+                                (slideOutHorizontally(tween(300, easing = FastOutSlowInEasing)) { if (forward) -it / 5 else it / 5 } + fadeOut(tween(160)))
+                        },
+                        label = "settings",
+                    ) { key ->
+                        when {
+                            key == "api" -> ApiSettingsSlot.page?.invoke { apiPage = false }
+                            open == null -> Main(settings, mainScroll, ::choose, { whatsNew = true }, { about = true }, { crashLogs = true }, { apiPage = true }, onClose)
+                            else -> Page(open!!, settings, onRestored, { help = true }, { demoNote = it }, { apiPage = true }) { open = null }
+                        }
                     }
                 }
             }
@@ -227,14 +238,15 @@ private fun BubbleDivider() {
 }
 
 object ApiSettingsSlot {
-    var row: (@Composable () -> Unit)? = null
-    var inlineInAi: (@Composable () -> Unit)? = null
+    var row: (@Composable (onOpen: () -> Unit) -> Unit)? = null
+    var inlineInAi: (@Composable (onOpen: () -> Unit) -> Unit)? = null
+    var page: (@Composable (onBack: () -> Unit) -> Unit)? = null
 }
 
 @Composable
 private fun Main(
     settings: AppSettings, scroll: ScrollState, onOpen: (SettingsSection) -> Unit, onWhatsNew: () -> Unit,
-    onAbout: () -> Unit, onCrashLogs: () -> Unit, onClose: () -> Unit,
+    onAbout: () -> Unit, onCrashLogs: () -> Unit, onOpenApi: () -> Unit, onClose: () -> Unit,
 ) {
     val primarySections = listOf(
         SettingsSection.Editor, SettingsSection.Playback, SettingsSection.Projects, SettingsSection.Ai,
@@ -246,7 +258,7 @@ private fun Main(
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Appear(0) { AppCard(settings, onWhatsNew) }
             Appear(1) { WideTile(SettingsSection.Customization, swatches = true) { onOpen(SettingsSection.Customization) } }
-            ApiSettingsSlot.row?.let { slot -> Appear(2) { slot() } }
+            ApiSettingsSlot.row?.let { slot -> Appear(2) { slot(onOpenApi) } }
             Appear(2) {
                 SettingsBubble {
                     primarySections.forEachIndexed { idx, section ->
@@ -364,7 +376,7 @@ private fun SupportCard(onCrashLogs: () -> Unit, onAbout: () -> Unit) {
 
 @Composable
 private fun Page(
-    section: SettingsSection, settings: AppSettings, onRestored: () -> Unit, onHelp: () -> Unit, onDemoMode: (Boolean) -> Unit, onBack: () -> Unit,
+    section: SettingsSection, settings: AppSettings, onRestored: () -> Unit, onHelp: () -> Unit, onDemoMode: (Boolean) -> Unit, onOpenApi: () -> Unit, onBack: () -> Unit,
 ) {
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize()) {
@@ -402,7 +414,7 @@ private fun Page(
                     Appear(4) { SettingsBubble { Column(Modifier.padding(vertical = 4.dp)) { ProjectNewRows(settings) } } }
                 }
                 SettingsSection.Ai -> {
-                    ApiSettingsSlot.inlineInAi?.let { slot -> Appear(1) { slot() } }
+                    ApiSettingsSlot.inlineInAi?.let { slot -> Appear(1) { slot(onOpenApi) } }
                     Appear(2) { SettingsBubble { Column(Modifier.padding(vertical = 6.dp)) { AiRows() } } }
                 }
                 SettingsSection.Backup -> Appear(1) { SettingsBubble { Column(Modifier.padding(vertical = 6.dp)) { BackupRows(settings, onRestored) } } }

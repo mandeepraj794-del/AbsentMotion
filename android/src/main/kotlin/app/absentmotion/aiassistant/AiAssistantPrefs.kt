@@ -67,6 +67,20 @@ class AiAssistantPrefs(context: Context) {
         prefs.edit().putString("detected_model_${provider.id}", model.trim()).apply()
     }
 
+    fun fetchedModels(provider: AiProviderKind): List<String> {
+        val raw = prefs.getString("fetched_models_${provider.id}", null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }
+        }.getOrDefault(emptyList())
+    }
+
+    fun setFetchedModels(provider: AiProviderKind, models: List<String>) {
+        val arr = JSONArray()
+        models.distinct().filter { it.isNotBlank() }.forEach { arr.put(it) }
+        prefs.edit().putString("fetched_models_${provider.id}", arr.toString()).apply()
+    }
+
     fun loadHistory(): List<AiChatEntry> {
         val raw = prefs.getString(KEY_HISTORY, null) ?: return emptyList()
         return runCatching {

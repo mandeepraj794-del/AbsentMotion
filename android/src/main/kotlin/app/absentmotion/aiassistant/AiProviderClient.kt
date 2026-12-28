@@ -79,42 +79,36 @@ class AiProviderClient(
         when (provider) {
             AiProviderKind.GEMINI -> {
                 val url = "${AiModelsConfig.GEMINI_API_BASE}?pageSize=100"
-                val body = httpGet(url, mapOf("x-goog-api-key" to apiKey.trim()))
-                val arr = JSONObject(body).optJSONArray("models") ?: return@runCatching emptyList()
-                buildList {
-                    for (i in 0 until arr.length()) {
-                        val obj = arr.optJSONObject(i) ?: continue
-                        val methods = obj.optJSONArray("supportedGenerationMethods")
-                        val supportsGen = methods == null || (0 until methods.length()).any {
-                            methods.optString(it) == "generateContent"
-                        }
-                        if (supportsGen) {
-                            val name = obj.optString("name", "").removePrefix("models/")
-                            if (name.isNotBlank()) add(name)
-                        }
-                    }
-                }
+                val body = httpGetFast(url, mapOf("x-goog-api-key" to apiKey.trim()))
+                parseGeminiModels(body)
             }
             AiProviderKind.OPENAI -> {
-                val headers = mapOf("Authorization" to "Bearer ${apiKey.trim()}")
-                val body = httpGet(AiModelsConfig.OPENAI_MODELS_ENDPOINT, headers)
-                val arr = JSONObject(body).optJSONArray("data") ?: return@runCatching emptyList()
-                (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.optString("id")?.takeIf(String::isNotBlank) }
+                val body = httpGetFast(AiModelsConfig.OPENAI_MODELS_ENDPOINT, mapOf("Authorization" to "Bearer ${apiKey.trim()}"))
+                parseOpenAiModels(body)
             }
-            AiProviderKind.CLAUDE -> AiModelsConfig.CLAUDE_ECONOMY_MODELS
+            AiProviderKind.CLAUDE -> {
+                val body = httpGetFast(
+                    "https://api.anthropic.com/v1/models?limit=100",
+                    mapOf(
+                        "x-api-key" to apiKey.trim(),
+                        "anthropic-version" to AiModelsConfig.CLAUDE_API_VERSION,
+                    ),
+                )
+                parseClaudeModels(body).ifEmpty { AiModelsConfig.CLAUDE_ECONOMY_MODELS }
+            }
             AiProviderKind.CUSTOM -> {
                 val base = normalizeCustomModelsUrl(customEndpoint)
                 if (base.isBlank()) return@runCatching emptyList()
                 val headers = if (apiKey.trim().isNotEmpty()) mapOf("Authorization" to "Bearer ${apiKey.trim()}") else emptyMap()
-                val body = httpGet(base, headers)
-                val arr = JSONObject(body).optJSONArray("data") ?: return@runCatching emptyList()
-                (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.optString("id")?.takeIf(String::isNotBlank) }
+                val body = httpGetFast(base, headers)
+                parseCustomModels(body)
             }
         }
     }
 
     data class FastTestResult(
         val model: String,
+        val allModels: List<String>,
         val latencyMs: Long,
     )
 
@@ -126,49 +120,61 @@ class AiProviderClient(
         }
         val started = android.os.SystemClock.elapsedRealtime()
         return runCatching {
-            val chosen = when (provider) {
+            val (chosen, allModels) = when (provider) {
                 AiProviderKind.GEMINI -> {
-                    val url = "${AiModelsConfig.GEMINI_API_BASE}?pageSize=30"
+                    val url = "${AiModelsConfig.GEMINI_API_BASE}?pageSize=100"
                     val body = httpGetFast(url, mapOf("x-goog-api-key" to apiKey.trim()))
-                    val arr = JSONObject(body).optJSONArray("models")
-                    val names = buildList {
-                        if (arr != null) {
-                            for (i in 0 until arr.length()) {
-                                val name = arr.optJSONObject(i)?.optString("name", "")?.removePrefix("models/").orEmpty()
-                                if (name.isNotBlank()) add(name)
-                            }
-                        }
-                    }
-                    AiModelsConfig.GEMINI_FREE_MODELS.firstOrNull { cand -> names.any { it.contains(cand) } }
+                    val names = parseGeminiModels(body)
+                    val pick = AiModelsConfig.GEMINI_FREE_MODELS.firstOrNull { cand -> names.any { it.contains(cand) } }
                         ?: names.firstOrNull { it.contains("flash-lite") }
                         ?: names.firstOrNull { it.contains("flash") }
                         ?: preferredModel.ifBlank { AiModelsConfig.GEMINI_FREE_MODELS.first() }
+                    pick to names.ifEmpty { AiModelsConfig.GEMINI_FREE_MODELS }
                 }
                 AiProviderKind.OPENAI -> {
                     val body = httpGetFast(AiModelsConfig.OPENAI_MODELS_ENDPOINT, mapOf("Authorization" to "Bearer ${apiKey.trim()}"))
-                    val arr = JSONObject(body).optJSONArray("data")
-                    val names = (0 until (arr?.length() ?: 0)).mapNotNull {
-                        arr?.optJSONObject(it)?.optString("id")?.takeIf(String::isNotBlank)
-                    }
-                    AiModelsConfig.OPENAI_ECONOMY_MODELS.firstOrNull { it in names }
+                    val names = parseOpenAiModels(body)
+                    val pick = AiModelsConfig.OPENAI_ECONOMY_MODELS.firstOrNull { it in names }
                         ?: names.firstOrNull { it.contains("mini") || it.contains("nano") }
                         ?: preferredModel.ifBlank { AiModelsConfig.OPENAI_ECONOMY_MODELS.first() }
+                    pick to names.ifEmpty { AiModelsConfig.OPENAI_ECONOMY_MODELS }
                 }
                 AiProviderKind.CLAUDE -> {
-                    val model = preferredModel.ifBlank { AiModelsConfig.CLAUDE_ECONOMY_MODELS.first() }
-                    val payload = JSONObject()
-                        .put("model", model)
-                        .put("max_tokens", 1)
-                        .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", "ok")))
-                    httpPostFast(
-                        AiModelsConfig.CLAUDE_MESSAGES_ENDPOINT,
-                        mapOf(
-                            "x-api-key" to apiKey.trim(),
-                            "anthropic-version" to AiModelsConfig.CLAUDE_API_VERSION,
-                        ),
-                        payload.toString(),
-                    )
-                    model
+                    val listTry = runCatching {
+                        httpGetFast(
+                            "https://api.anthropic.com/v1/models?limit=100",
+                            mapOf(
+                                "x-api-key" to apiKey.trim(),
+                                "anthropic-version" to AiModelsConfig.CLAUDE_API_VERSION,
+                            ),
+                        )
+                    }
+                    if (listTry.isSuccess) {
+                        val names = parseClaudeModels(listTry.getOrThrow())
+                        val pick = AiModelsConfig.CLAUDE_ECONOMY_MODELS.firstOrNull { cand -> names.any { it.startsWith(cand) } }
+                            ?: names.firstOrNull { it.contains("haiku") }
+                            ?: names.firstOrNull()
+                            ?: preferredModel.ifBlank { AiModelsConfig.CLAUDE_ECONOMY_MODELS.first() }
+                        pick to names.ifEmpty { AiModelsConfig.CLAUDE_ECONOMY_MODELS }
+                    } else {
+                        val err = listTry.exceptionOrNull()
+                        val code = (err as? GeminiApiException)?.httpCode ?: 0
+                        if (err != null && code in setOf(401, 403)) throw err
+                        val model = preferredModel.ifBlank { AiModelsConfig.CLAUDE_ECONOMY_MODELS.first() }
+                        val payload = JSONObject()
+                            .put("model", model)
+                            .put("max_tokens", 1)
+                            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", "ok")))
+                        httpPostFast(
+                            AiModelsConfig.CLAUDE_MESSAGES_ENDPOINT,
+                            mapOf(
+                                "x-api-key" to apiKey.trim(),
+                                "anthropic-version" to AiModelsConfig.CLAUDE_API_VERSION,
+                            ),
+                            payload.toString(),
+                        )
+                        model to AiModelsConfig.CLAUDE_ECONOMY_MODELS
+                    }
                 }
                 AiProviderKind.CUSTOM -> {
                     val modelsUrl = normalizeCustomModelsUrl(customEndpoint)
@@ -178,14 +184,12 @@ class AiProviderClient(
                     val headers = if (apiKey.trim().isNotEmpty()) mapOf("Authorization" to "Bearer ${apiKey.trim()}") else emptyMap()
                     val listTry = runCatching { httpGetFast(modelsUrl, headers) }
                     if (listTry.isSuccess) {
-                        val arr = JSONObject(listTry.getOrThrow()).optJSONArray("data")
-                        val names = (0 until (arr?.length() ?: 0)).mapNotNull {
-                            arr?.optJSONObject(it)?.optString("id")?.takeIf(String::isNotBlank)
-                        }
-                        names.firstOrNull { it.contains(":free", ignoreCase = true) }
+                        val names = parseCustomModels(listTry.getOrThrow())
+                        val pick = names.firstOrNull { it.contains(":free", ignoreCase = true) }
                             ?: names.firstOrNull { it.contains("free", ignoreCase = true) }
                             ?: names.firstOrNull()
                             ?: preferredModel
+                        pick to names
                     } else {
                         val err = listTry.exceptionOrNull()
                         val code = (err as? GeminiApiException)?.httpCode ?: 0
@@ -196,17 +200,88 @@ class AiProviderClient(
                             .put("max_tokens", 1)
                             .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", "ok")))
                         httpPostFast(normalizeCustomChatUrl(customEndpoint), headers, payload.toString())
-                        chatModel
+                        chatModel to listOf(chatModel)
                     }
                 }
             }
             val elapsed = (android.os.SystemClock.elapsedRealtime() - started).coerceAtLeast(1L)
-            FastTestResult(model = chosen, latencyMs = elapsed)
+            FastTestResult(model = chosen, allModels = allModels, latencyMs = elapsed)
         }.recoverCatching { err ->
             val mapped = GeminiErrorMapper.fromThrowable(err)
             val code = (err as? GeminiApiException)?.httpCode ?: 0
             if (code != 0) throw GeminiApiException(code, mapped)
             throw IllegalStateException(mapped, err)
+        }
+    }
+
+    private fun parseGeminiModels(raw: String): List<String> {
+        val arr = JSONObject(raw).optJSONArray("models") ?: return emptyList()
+        val list = buildList {
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val methods = obj.optJSONArray("supportedGenerationMethods")
+                val ok = methods == null || (0 until methods.length()).any { methods.optString(it) == "generateContent" }
+                if (!ok) continue
+                val name = obj.optString("name", "").removePrefix("models/")
+                if (name.isNotBlank() && !name.contains("embedding") && !name.contains("imagen") && !name.contains("veo")) {
+                    add(name)
+                }
+            }
+        }
+        return list.distinct().sortedBy { modelSortScore(AiProviderKind.GEMINI, it) }
+    }
+
+    private fun parseOpenAiModels(raw: String): List<String> {
+        val arr = JSONObject(raw).optJSONArray("data") ?: return emptyList()
+        val skip = listOf("embedding", "whisper", "tts", "dall-e", "moderation", "audio", "realtime", "babbage", "davinci")
+        val list = (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.optString("id")?.takeIf(String::isNotBlank) }
+            .filter { id -> skip.none { id.contains(it, ignoreCase = true) } }
+        return list.distinct().sortedBy { modelSortScore(AiProviderKind.OPENAI, it) }
+    }
+
+    private fun parseClaudeModels(raw: String): List<String> {
+        val arr = JSONObject(raw).optJSONArray("data") ?: return emptyList()
+        val list = (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.optString("id")?.takeIf(String::isNotBlank) }
+        return list.distinct().sortedBy { modelSortScore(AiProviderKind.CLAUDE, it) }
+    }
+
+    private fun parseCustomModels(raw: String): List<String> {
+        val arr = JSONObject(raw).optJSONArray("data") ?: return emptyList()
+        val list = (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.optString("id")?.takeIf(String::isNotBlank) }
+        return list.distinct().sortedBy { modelSortScore(AiProviderKind.CUSTOM, it) }
+    }
+
+    private fun modelSortScore(provider: AiProviderKind, id: String): Int {
+        val lower = id.lowercase()
+        return when (provider) {
+            AiProviderKind.GEMINI -> when {
+                lower == "gemini-3.5-flash-lite" -> 0
+                lower == "gemini-3.8-flash" -> 1
+                lower == "gemini-3.6-flash" -> 2
+                lower.contains("flash-lite") && !lower.contains("tts") && !lower.contains("image") -> 5
+                lower.contains("flash") && !lower.contains("tts") && !lower.contains("image") && !lower.contains("live") -> 10
+                lower.contains("pro") -> 20
+                else -> 30
+            }
+            AiProviderKind.OPENAI -> when {
+                lower == "gpt-5-mini" -> 0
+                lower.contains("mini") || lower.contains("nano") -> 10
+                lower.startsWith("gpt-5") || lower.startsWith("gpt-4") -> 20
+                else -> 30
+            }
+            AiProviderKind.CLAUDE -> when {
+                lower.startsWith("claude-haiku-5-5") -> 0
+                lower.contains("haiku") -> 10
+                lower.contains("sonnet") -> 20
+                lower.contains("opus") -> 30
+                else -> 40
+            }
+            AiProviderKind.CUSTOM -> when {
+                lower.contains(":free") -> 0
+                lower.contains("free") -> 5
+                lower.contains("mini") || lower.contains("flash") || lower.contains("lite") -> 15
+                else -> 30
+            }
         }
     }
 
@@ -671,17 +746,6 @@ class AiProviderClient(
         } finally {
             conn.disconnect()
         }
-    }
-
-    private fun httpGet(url: String, headers: Map<String, String>): String {
-        val conn = (URI(url).toURL().openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = AiModelsConfig.CONNECT_TIMEOUT_MS
-            readTimeout = 20_000
-            setRequestProperty("Accept", "application/json")
-            headers.forEach { (k, v) -> setRequestProperty(k, v) }
-        }
-        return readResponse(conn)
     }
 
     private fun httpPost(url: String, headers: Map<String, String>, jsonBody: String): String {
