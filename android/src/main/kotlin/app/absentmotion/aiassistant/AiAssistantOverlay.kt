@@ -239,21 +239,13 @@ class AiAssistantController(val host: AiAssistantHost) {
             return false
         }
         testingSlot = slot
-        settingsStatus = "Testing ${provider.label} Key ${slot + 1}..."
+        settingsStatus = "Fast-testing ${provider.label} Key ${slot + 1}..."
         val client = AiProviderClient(provider, keyToTest, customEndpoint)
         val fallback = candidateModels(provider).firstOrNull().orEmpty()
-        val modelToUse = withContext(Dispatchers.IO) {
-            if (autoFreeModel) client.discoverFreeModel(fallback) else fallback.ifBlank { client.discoverFreeModel("") }
-        }
-        if (modelToUse.isBlank()) {
-            testingSlot = -1
-            settingsStatus = "Enter a Model ID or valid Custom API URL first."
-            return false
-        }
-        val result = withContext(Dispatchers.IO) { client.testConnection(modelToUse) }
+        val result = withContext(Dispatchers.IO) { client.fastTestKey(fallback) }
         testingSlot = -1
         return result.fold(
-            onSuccess = {
+            onSuccess = { fast ->
                 if (trimmed.isNotEmpty()) {
                     val chars = trimmed.toCharArray()
                     try {
@@ -262,9 +254,9 @@ class AiAssistantController(val host: AiAssistantHost) {
                         chars.fill('\u0000')
                     }
                 }
-                if (autoFreeModel) host.prefs.setDetectedFreeModel(provider, modelToUse)
+                if (autoFreeModel && fast.model.isNotBlank()) host.prefs.setDetectedFreeModel(provider, fast.model)
                 keyRevision++
-                settingsStatus = "Key ${slot + 1} connected ($modelToUse) & saved encrypted!"
+                settingsStatus = "Connected in ${fast.latencyMs} ms (${fast.model}) & saved encrypted!"
                 true
             },
             onFailure = { err ->

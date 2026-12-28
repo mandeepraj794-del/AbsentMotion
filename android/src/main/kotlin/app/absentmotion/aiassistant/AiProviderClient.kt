@@ -113,6 +113,103 @@ class AiProviderClient(
         }
     }
 
+    data class FastTestResult(
+        val model: String,
+        val latencyMs: Long,
+    )
+
+    fun fastTestKey(preferredModel: String): Result<FastTestResult> {
+        if (provider != AiProviderKind.CUSTOM && apiKey.trim().isEmpty()) {
+            return Result.failure(
+                IllegalArgumentException("Missing ${provider.label} API key. Paste a key first."),
+            )
+        }
+        val started = android.os.SystemClock.elapsedRealtime()
+        return runCatching {
+            val chosen = when (provider) {
+                AiProviderKind.GEMINI -> {
+                    val url = "${AiModelsConfig.GEMINI_API_BASE}?pageSize=30"
+                    val body = httpGetFast(url, mapOf("x-goog-api-key" to apiKey.trim()))
+                    val arr = JSONObject(body).optJSONArray("models")
+                    val names = buildList {
+                        if (arr != null) {
+                            for (i in 0 until arr.length()) {
+                                val name = arr.optJSONObject(i)?.optString("name", "")?.removePrefix("models/").orEmpty()
+                                if (name.isNotBlank()) add(name)
+                            }
+                        }
+                    }
+                    AiModelsConfig.GEMINI_FREE_MODELS.firstOrNull { cand -> names.any { it.contains(cand) } }
+                        ?: names.firstOrNull { it.contains("flash-lite") }
+                        ?: names.firstOrNull { it.contains("flash") }
+                        ?: preferredModel.ifBlank { AiModelsConfig.GEMINI_FREE_MODELS.first() }
+                }
+                AiProviderKind.OPENAI -> {
+                    val body = httpGetFast(AiModelsConfig.OPENAI_MODELS_ENDPOINT, mapOf("Authorization" to "Bearer ${apiKey.trim()}"))
+                    val arr = JSONObject(body).optJSONArray("data")
+                    val names = (0 until (arr?.length() ?: 0)).mapNotNull {
+                        arr?.optJSONObject(it)?.optString("id")?.takeIf(String::isNotBlank)
+                    }
+                    AiModelsConfig.OPENAI_ECONOMY_MODELS.firstOrNull { it in names }
+                        ?: names.firstOrNull { it.contains("mini") || it.contains("nano") }
+                        ?: preferredModel.ifBlank { AiModelsConfig.OPENAI_ECONOMY_MODELS.first() }
+                }
+                AiProviderKind.CLAUDE -> {
+                    val model = preferredModel.ifBlank { AiModelsConfig.CLAUDE_ECONOMY_MODELS.first() }
+                    val payload = JSONObject()
+                        .put("model", model)
+                        .put("max_tokens", 1)
+                        .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", "ok")))
+                    httpPostFast(
+                        AiModelsConfig.CLAUDE_MESSAGES_ENDPOINT,
+                        mapOf(
+                            "x-api-key" to apiKey.trim(),
+                            "anthropic-version" to AiModelsConfig.CLAUDE_API_VERSION,
+                        ),
+                        payload.toString(),
+                    )
+                    model
+                }
+                AiProviderKind.CUSTOM -> {
+                    val modelsUrl = normalizeCustomModelsUrl(customEndpoint)
+                    require(modelsUrl.startsWith("https://") || modelsUrl.startsWith("http://")) {
+                        "Enter a valid Custom API URL starting with https:// or http://."
+                    }
+                    val headers = if (apiKey.trim().isNotEmpty()) mapOf("Authorization" to "Bearer ${apiKey.trim()}") else emptyMap()
+                    val listTry = runCatching { httpGetFast(modelsUrl, headers) }
+                    if (listTry.isSuccess) {
+                        val arr = JSONObject(listTry.getOrThrow()).optJSONArray("data")
+                        val names = (0 until (arr?.length() ?: 0)).mapNotNull {
+                            arr?.optJSONObject(it)?.optString("id")?.takeIf(String::isNotBlank)
+                        }
+                        names.firstOrNull { it.contains(":free", ignoreCase = true) }
+                            ?: names.firstOrNull { it.contains("free", ignoreCase = true) }
+                            ?: names.firstOrNull()
+                            ?: preferredModel
+                    } else {
+                        val err = listTry.exceptionOrNull()
+                        val code = (err as? GeminiApiException)?.httpCode ?: 0
+                        if (err != null && code in setOf(401, 403)) throw err
+                        val chatModel = preferredModel.ifBlank { "default" }
+                        val payload = JSONObject()
+                            .put("model", chatModel)
+                            .put("max_tokens", 1)
+                            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", "ok")))
+                        httpPostFast(normalizeCustomChatUrl(customEndpoint), headers, payload.toString())
+                        chatModel
+                    }
+                }
+            }
+            val elapsed = (android.os.SystemClock.elapsedRealtime() - started).coerceAtLeast(1L)
+            FastTestResult(model = chosen, latencyMs = elapsed)
+        }.recoverCatching { err ->
+            val mapped = GeminiErrorMapper.fromThrowable(err)
+            val code = (err as? GeminiApiException)?.httpCode ?: 0
+            if (code != 0) throw GeminiApiException(code, mapped)
+            throw IllegalStateException(mapped, err)
+        }
+    }
+
     fun testConnection(model: String): Result<String> {
         val msg = listOf(AiMessage(role = "user", text = "Reply with only: OK"))
         return callTurn(
@@ -542,6 +639,38 @@ class AiProviderClient(
             map[key] = if (value == null || value === JSONObject.NULL) "" else value.toString()
         }
         return map
+    }
+
+    private fun httpGetFast(url: String, headers: Map<String, String>): String {
+        val conn = (URI(url).toURL().openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 5_000
+            readTimeout = 8_000
+            setRequestProperty("Accept", "application/json")
+            headers.forEach { (k, v) -> setRequestProperty(k, v) }
+        }
+        return readResponse(conn)
+    }
+
+    private fun httpPostFast(url: String, headers: Map<String, String>, jsonBody: String): String {
+        val conn = (URI(url).toURL().openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 5_000
+            readTimeout = 8_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            setRequestProperty("Accept", "application/json")
+            headers.forEach { (k, v) -> setRequestProperty(k, v) }
+        }
+        try {
+            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                writer.write(jsonBody)
+                writer.flush()
+            }
+            return readResponse(conn)
+        } finally {
+            conn.disconnect()
+        }
     }
 
     private fun httpGet(url: String, headers: Map<String, String>): String {
