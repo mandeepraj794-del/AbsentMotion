@@ -6,7 +6,7 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
-import java.net.URL
+import java.net.URI
 
 data class ToolFunctionDeclaration(
     val name: String,
@@ -152,7 +152,7 @@ class GeminiRestClient(
         headers: Map<String, String>,
         jsonBody: String,
     ): String {
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+        val conn = (URI(url).toURL().openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = GeminiConfig.CONNECT_TIMEOUT_MS
             readTimeout = GeminiConfig.READ_TIMEOUT_MS

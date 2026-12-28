@@ -6,6 +6,9 @@ on:
     branches:
       - ai-assistant
 
+permissions:
+  contents: write
+
 jobs:
   compat-ai-apk:
     runs-on: ubuntu-latest
@@ -37,21 +40,79 @@ jobs:
         run: |
           rm -rf third_party/whisper.cpp/models third_party/whisper.cpp/examples third_party/whisper.cpp/bindings third_party/ncnn/examples third_party/ncnn/benchmark third_party/ncnn/python third_party/ncnn/images
           echo 'org.gradle.java.home=/usr/lib/jvm/java-21-openjdk-amd64' >> gradle.properties
+      - name: Cache Skia compat arm64
+        uses: actions/cache@v4
+        with:
+          path: third_party/skia/out/android-arm64-compat
+          key: skia-compat-arm64-${{ hashFiles('tools/build_skia.sh', 'tools/skia-args.gn', 'tools/skia-patches/**') }}
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            /root/.gradle/caches
+            /root/.gradle/wrapper
+          key: gradle-compat-${{ hashFiles('build.gradle.kts', 'android/build.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
       - name: Build Skia compat arm64
-        run: tools/build_skia.sh compat
+        run: |
+          if [ ! -f third_party/skia/out/android-arm64-compat/libskia.a ]; then
+            tools/build_skia.sh compat
+          fi
       - name: Build compat release APK
-        run: ./gradlew :app:assembleCompatRelease --no-daemon
-      - name: Check and sign APK with debug keystore
+        run: |
+          set -o pipefail
+          ./gradlew :app:assembleCompatRelease --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log
+      - name: Publish failure log to ci-output branch
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          rm -rf /tmp/ci_out && mkdir -p /tmp/ci_out
+          if [ -f /tmp/gradle.log ]; then
+            {
+              echo "=== ERRORS & FAILURES ==="
+              grep -nE "(^e: |ERROR:|FAILURE:|What went wrong|Caused by:|warning:.*Werror|Exception)" /tmp/gradle.log | tail -n 120 || true
+              echo ""
+              echo "=== TAIL 250 LINES ==="
+              tail -n 250 /tmp/gradle.log
+            } > /tmp/ci_out/build_error.txt
+          else
+            echo "gradle.log missing (failed before gradle step)" > /tmp/ci_out/build_error.txt
+          fi
+          cd /tmp/ci_out
+          git init -q -b ci-output
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add .
+          git commit -q -m "CI failure log for ${{ github.sha }}"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
+          git push -f origin ci-output
+      - name: Check, sign, and publish APK to ci-output branch
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           UNSIGNED=$(ls android/build/outputs/apk/compat/release/*.apk | head -n 1)
           python3 tools/apk_check.py --unsigned "$UNSIGNED"
           OUT="android/build/outputs/apk/compat/release/AbsentMotion-AI.apk"
           keytool -genkeypair -keystore /tmp/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" sign --ks /tmp/debug.keystore --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true --alignment-preserved true --out "$OUT" "$UNSIGNED"
-          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$OUT"
-          "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$OUT" | head -n 15
-          ls -lh "$OUT"
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$OUT" | tee /tmp/apksigner_verify.txt
+          "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$OUT" | head -n 20 | tee /tmp/badging.txt
+          rm -rf /tmp/ci_out && mkdir -p /tmp/ci_out
+          cp /tmp/apksigner_verify.txt /tmp/badging.txt /tmp/ci_out/
+          sha256sum "$OUT" | awk '{print $1 "  AbsentMotion-AI.apk"}' > /tmp/ci_out/SHA256SUMS.txt
+          split -b 40m -d "$OUT" /tmp/ci_out/AbsentMotion-AI.apk.part-
+          ls -lh /tmp/ci_out
+          cd /tmp/ci_out
+          git init -q -b ci-output
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add .
+          git commit -q -m "Signed AbsentMotion-AI.apk for ${{ github.sha }}"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
+          git push -f origin ci-output
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: success()
         with:
           name: AbsentMotion-AI-apk
           path: android/build/outputs/apk/compat/release/AbsentMotion-AI.apk
