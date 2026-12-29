@@ -2,8 +2,8 @@
 
 package org.brotli.dec
 
-import app.absentmotion.ios.copied
-import app.absentmotion.ios.engine.am_jni_brotli
+import app.automotion.ios.copied
+import app.automotion.ios.engine.am_jni_brotli
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InputStream
@@ -27,7 +27,7 @@ class BrotliInputStream(private val source: InputStream) : InputStream() {
 
     private companion object {
         fun decode(input: ByteArray): ByteArray = memScoped {
-            val size = alloc<size_tVar>().apply { value = app.absentmotion.fonts.MAX_FONT_BYTES.toULong() }
+            val size = alloc<size_tVar>().apply { value = app.automotion.fonts.MAX_FONT_BYTES.toULong() }
             val out = input.usePinned { am_jni_brotli(if (input.isEmpty()) null else it.addressOf(0).reinterpret(), input.size.toULong(), size.ptr) }
                 ?: throw IOException("Broken Brotli data")
             try { out.copied(size.value.toInt()) } finally { platform.posix.free(out) }

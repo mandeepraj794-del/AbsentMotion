@@ -1,11 +1,11 @@
 package android.content.pm
 
 open class PackageInfo {
-    @JvmField var versionName: String? = app.absentmotion.desk.DeskInfo.version
+    @JvmField var versionName: String? = app.automotion.desk.DeskInfo.version
     @JvmField var versionCode: Int = 0
-    @JvmField var lastUpdateTime: Long = app.absentmotion.desk.DeskInfo.stamp
+    @JvmField var lastUpdateTime: Long = app.automotion.desk.DeskInfo.stamp
     @JvmField var firstInstallTime: Long = 0
-    @JvmField var packageName: String = "app.absentmotion"
+    @JvmField var packageName: String = "app.automotion"
     val longVersionCode: Long get() = versionCode.toLong()
 }
 

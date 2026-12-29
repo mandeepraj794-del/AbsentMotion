@@ -119,7 +119,7 @@ struct AddedEffectsEmpty: View {
             label(tr(R.added_effect_empty_body), 14, Am.OnDarkDim)
             label(tr(R.added_effect_safety), 14, Am.OnDarkDim)
             Press(tr(R.added_effect_guide), scale: 1, action: {
-                if let url = URL(string: "https://github.com/Comett1225/AbsentMotion-Community/blob/main/effects/README.md") { open(url) }
+                if let url = URL(string: "https://youtube.com/@auto_motion_official?si=zk_yanfIzAtL2CGQ") { open(url) }
             }) { label(tr(R.added_effect_guide), 14, Am.Accent).padding(.vertical, 8) }
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)

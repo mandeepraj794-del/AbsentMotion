@@ -11,7 +11,7 @@ interface ViewParent { fun requestDisallowInterceptTouchEvent(disallow: Boolean)
     var keepScreenOn = false
         set(value) {
             field = value
-            app.absentmotion.ios.Main.post { platform.UIKit.UIApplication.sharedApplication.idleTimerDisabled = value }
+            app.automotion.ios.Main.post { platform.UIKit.UIApplication.sharedApplication.idleTimerDisabled = value }
         }
     var systemGestureExclusionRects: List<android.graphics.Rect> = emptyList()
     open val width: Int get() = 0
@@ -21,7 +21,7 @@ interface ViewParent { fun requestDisallowInterceptTouchEvent(disallow: Boolean)
     val isAttachedToWindow: Boolean get() = true
     fun performHapticFeedback(type: Int): Boolean = false
     fun performHapticFeedback(type: Int, flags: Int): Boolean = false
-    fun post(action: Runnable): Boolean { app.absentmotion.ios.Main.post { action.run() }; return true }
+    fun post(action: Runnable): Boolean { app.automotion.ios.Main.post { action.run() }; return true }
     fun postDelayed(action: Runnable, delay: Long): Boolean { android.os.Handler().postDelayed(action, delay); return true }
     fun removeCallbacks(action: Runnable): Boolean = true
     fun invalidate() {}

@@ -746,7 +746,7 @@ struct ToolHost: View {
         } }, stop: { $0.cancel(cause: nil) }) { _ in Color.clear }
             .frame(width: 0, height: 0)
             .layer(BuildConfig.shared.TOOL_VERIFY_OFF && !ToolWarningSeen.seen && !shown) {
-                AppDialog(cancel: { ToolWarningSeen.seen = true; shown = true }, title: { Text(verbatim: BuildConfig.shared.TESTER ? "AbsentMotion Tester" : tr(R.ctool_verification_off_title)).foregroundStyle(danger) }, content: { Text(verbatim: tr(R.ctool_verification_off)) }, buttons: {
+                AppDialog(cancel: { ToolWarningSeen.seen = true; shown = true }, title: { Text(verbatim: BuildConfig.shared.TESTER ? "AutoMotion Tester" : tr(R.ctool_verification_off_title)).foregroundStyle(danger) }, content: { Text(verbatim: tr(R.ctool_verification_off)) }, buttons: {
                     DialogPill(tr(R.ok)) { ToolWarningSeen.seen = true; shown = true }
                 })
             }

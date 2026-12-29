@@ -193,10 +193,10 @@ sk_sp<SkImage> PlanesImage(GrDirectContext* context, const absent::Frame& frame)
     return surface ? surface->makeImageSnapshot() : nullptr;
 }
 
-extern "C" JNIEXPORT jint JNICALL Java_app_absentmotion_pc_engine_DesktopNative_planesDifference(JNIEnv*, jobject, jlong h, jboolean deep) {
+extern "C" JNIEXPORT jint JNICALL Java_app_automotion_pc_engine_DesktopNative_planesDifference(JNIEnv*, jobject, jlong h, jboolean deep) {
     GrDirectContext* context = DesktopContext(h);
     return context ? PlanesDifference(context, deep == JNI_TRUE) : 0;
 }
-extern "C" JNIEXPORT void JNICALL Java_app_absentmotion_pc_engine_DesktopNative_shaderFolder(JNIEnv* e, jobject, jstring folder, jstring version) {
+extern "C" JNIEXPORT void JNICALL Java_app_automotion_pc_engine_DesktopNative_shaderFolder(JNIEnv* e, jobject, jstring folder, jstring version) {
     ShaderStore::folder(DesktopString(e, folder), DesktopString(e, version));
 }

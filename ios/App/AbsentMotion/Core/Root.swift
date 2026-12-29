@@ -209,7 +209,7 @@ private struct NewerHint: View {
         if let found = app.outdated() {
             VStack(alignment: .trailing, spacing: 8) {
                 Text(verbatim: tr(R.update_outdated, found.installed, found.newest)).wide(.leading)
-                DialogPill(tr(R.update_open_website), primary: false) { openURL(URL(string: "https://absentmotion.com/")!) }
+                DialogPill(tr(R.update_open_website), primary: false) { openURL(URL(string: "https://t.me/+6QBJTx7RWlQ4ZGI9")!) }
             }
         }
     }
@@ -273,7 +273,7 @@ private struct UpdateNews: ViewModifier {
                 if let newer = HomeHostKt.newerVersion(answer: answer) {
                     AppDialog(tr(R.update_available, newer), tr(R.update_ios_body), cancel: close) {
                         DialogPill(tr(R.update_later), primary: false, action: close)
-                        DialogPill(tr(R.update_open_website)) { close(); openURL(URL(string: "https://absentmotion.com/")!) }
+                        DialogPill(tr(R.update_open_website)) { close(); openURL(URL(string: "https://t.me/+6QBJTx7RWlQ4ZGI9")!) }
                     }
                 } else { AppDialog(tr(answer is UpdateAnswerLatest ? R.update_latest : R.update_failed), cancel: close) { DialogPill(tr(R.ok), action: close) } }
             }

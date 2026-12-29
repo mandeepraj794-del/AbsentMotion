@@ -192,8 +192,8 @@ struct LookChoices: View {
         let letters = 15 * min(1, max(0.4, ((rows ? width - 144 : (width - gap * 2) / 3) - 1) / LookChoices.widest))
         let layout = rows ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(alignment: .top, spacing: gap))
         layout {
-            LookChoice(settings: settings, form: form, id: Themes.shared.SYSTEM, name: names[0], letters: letters, row: rows, picture: { $0.drawSystemLook(form: form, light: Palette.companion.AbsentMotion, dark: Palette.companion.Dark, floating: !settings.classicBar, mac: nil) })
-            LookChoice(settings: settings, form: form, id: "AbsentMotion", name: names[1], letters: letters, row: rows, picture: { $0.drawLook(form: form, p: Palette.companion.AbsentMotion, floating: !settings.classicBar, mac: nil) })
+            LookChoice(settings: settings, form: form, id: Themes.shared.SYSTEM, name: names[0], letters: letters, row: rows, picture: { $0.drawSystemLook(form: form, light: Palette.companion.AutoMotion, dark: Palette.companion.Dark, floating: !settings.classicBar, mac: nil) })
+            LookChoice(settings: settings, form: form, id: "AutoMotion", name: names[1], letters: letters, row: rows, picture: { $0.drawLook(form: form, p: Palette.companion.AutoMotion, floating: !settings.classicBar, mac: nil) })
             LookChoice(settings: settings, form: form, id: "Dark", name: names[2], letters: letters, row: rows, picture: { $0.drawLook(form: form, p: Palette.companion.Dark, floating: !settings.classicBar, mac: nil) })
         }
     }

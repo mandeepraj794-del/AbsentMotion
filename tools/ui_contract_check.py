@@ -26,8 +26,8 @@ def read(path):
 
 
 def kotlin_path(relative):
-    android = 'android/src/main/kotlin/app/absentmotion/' + relative
-    return android if (ROOT / android).exists() else 'shared/kotlin/app/absentmotion/' + relative
+    android = 'android/src/main/kotlin/app/automotion/' + relative
+    return android if (ROOT / android).exists() else 'shared/kotlin/app/automotion/' + relative
 
 
 def source(relative):
@@ -48,7 +48,7 @@ class UiContracts(unittest.TestCase):
         self.assertIn('bytesNeeded(AiSmooth.downloadBytes(fetching))', text)
 
     def test_export_probes_missing_media_inside_the_export_job_on_io(self):
-        before, job = source('ui/export/ExportSession.kt').split('val job = app.absentmotion.platform.exportScope(scope).launch {', 1)
+        before, job = source('ui/export/ExportSession.kt').split('val job = app.automotion.platform.exportScope(scope).launch {', 1)
         self.assertNotIn('openAssetFileDescriptor', before)
         self.assertIn('val missing = withContext(Dispatchers.IO) {', job)
         self.assertIn('AudioClip.of(scene).isNotEmpty()', before)
@@ -81,7 +81,7 @@ class UiContracts(unittest.TestCase):
         self.assertIn('withContext(Dispatchers.IO) { presets.delete(p.id) }', tab)
         self.assertIn('runCatching { if (template) templates.rename(id, name) else presets.rename(id, name) }', tab)
         presets = source('ui/editor/PresetScreen.kt')
-        self.assertIn('withContext(Dispatchers.IO) { store.list(runCatching { app.absentmotion.compat.EffectMigration.read(context) }.getOrNull()) }', presets)
+        self.assertIn('withContext(Dispatchers.IO) { store.list(runCatching { app.automotion.compat.EffectMigration.read(context) }.getOrNull()) }', presets)
         self.assertIn('withContext(Dispatchers.IO) { runCatching { store.delete(id) }', presets)
         self.assertIn('withContext(Dispatchers.IO) { runCatching { store.rename(id, title) }', presets)
         self.assertEqual(2, presets.count('renamePresetReported(store, context, preset.id, title)'))
@@ -179,8 +179,8 @@ class UiContracts(unittest.TestCase):
         self.assertIn('state.playing = false', text)
 
     def test_editor_menus_animate_in_and_out(self):
-        root = ROOT / 'shared/kotlin/app/absentmotion/ui/editor'
-        paths = sorted(str(p.relative_to(ROOT / 'shared/kotlin/app/absentmotion')) for p in root.rglob('*.kt'))
+        root = ROOT / 'shared/kotlin/app/automotion/ui/editor'
+        paths = sorted(str(p.relative_to(ROOT / 'shared/kotlin/app/automotion')) for p in root.rglob('*.kt'))
         for path in paths:
             self.assertIsNone(re.search(r'if \([^\n]*\) (MenuPopup|ChoiceList|ParentMenu|PasteStyleMenu|OverflowMenu)\(', source(path)), path)
         self.assertIn('Modifier.presence(scaleFrom = 0.92f', source('ui/editor/StructureUi.kt').split('internal fun ChoiceList', 1)[1])
@@ -189,9 +189,9 @@ class UiContracts(unittest.TestCase):
             self.assertIn('Presence(state.previewPanelOpen) { PreviewModePanel(', source(path))
 
     def test_every_editor_haptic_respects_the_vibration_setting(self):
-        root = ROOT / 'shared/kotlin/app/absentmotion/ui/editor'
+        root = ROOT / 'shared/kotlin/app/automotion/ui/editor'
         for p in sorted(root.rglob('*.kt')):
-            path = str(p.relative_to(ROOT / 'shared/kotlin/app/absentmotion'))
+            path = str(p.relative_to(ROOT / 'shared/kotlin/app/automotion'))
             for line in source(path).splitlines():
                 if 'performHapticFeedback(' in line:
                     self.assertTrue('state.settings.vibration' in line or 'if (vibrate)' in line, path)

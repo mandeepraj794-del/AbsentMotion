@@ -332,7 +332,7 @@ struct ProjectFileRows: View {
     }
 }
 
-private let defaultExports = "AbsentMotion/Exports"
+private let defaultExports = "AutoMotion/Exports"
 
 @Observable final class ExportFolder {
     var name = ""

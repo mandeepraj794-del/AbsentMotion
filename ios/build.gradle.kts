@@ -15,7 +15,7 @@ val pcStandins = listOf(
     "ai/DeskAiNative.kt", "ai/DeskFaces.kt", "ai/DeskSubjects.kt", "ai/DeskReverse.kt", "ai/DeskVideoMatte.kt", "ai/DeskAiVideo.kt", "ai/DeskClipSmooth.kt",
 )
 val syncPcStandins = tasks.register<Sync>("syncPcStandins") {
-    from("../pc/src/standins/kotlin/app/absentmotion") { include(pcStandins) }
+    from("../pc/src/standins/kotlin/app/automotion") { include(pcStandins) }
     filesMatching("media/FfampEngine.kt") {
         var skipping = false
         filter { line ->
@@ -24,17 +24,17 @@ val syncPcStandins = tasks.register<Sync>("syncPcStandins") {
             if (skip) null else line
         }
     }
-    filesMatching("media/FfampEngine.kt") { filter { it.replace("if (app.absentmotion.export.EncoderGuard.prepare()) FfampNative.disableSystemEncoder()", "").replace("finally { app.absentmotion.export.EncoderGuard.finish() }", "finally { }") } }
+    filesMatching("media/FfampEngine.kt") { filter { it.replace("if (app.automotion.export.EncoderGuard.prepare()) FfampNative.disableSystemEncoder()", "").replace("finally { app.automotion.export.EncoderGuard.finish() }", "finally { }") } }
     filesMatching("media/FfampEngine.kt") { filter { line -> if ("org.jetbrains.skia.ImageInfo" in line) null else if ("org.jetbrains.skia.Image.makeRaster" in line) "        return null" else line } }
     filesMatching("ai/DeskBackgroundRemoval.kt") { filter { bridgedExternals(it, "BackgroundRemovalJni") } }
     filesMatching("ai/DeskAiNative.kt") { filter { bridgedExternals(it, "DeskAiNativeJni") } }
     filesMatching("ai/DeskSubjects.kt") { filter { it.replace("!DeskOs.mac || ", "") } }
     filesMatching("**/*.kt") { filter { it.replace(Regex("^(\\s*)internal "), "$1") } }
-    filesMatching("**/*.kt") { filter { it.replace("object : LinkedHashMap<", "object : app.absentmotion.ios.AccessMap<") } }
+    filesMatching("**/*.kt") { filter { it.replace("object : LinkedHashMap<", "object : app.automotion.ios.AccessMap<") } }
     filesMatching(listOf("export/DeskExportStore.kt", "export/DeskVideoExport.kt")) {
         filter {
             it.replace("val root = base.resolve(AppFolder)", "val root = base")
-                .replace("return if (local.startsWith(\"/\")) local else \"~/\$local\"", "return \"AbsentMotion/Exports\"")
+                .replace("return if (local.startsWith(\"/\")) local else \"~/\$local\"", "return \"AutoMotion/Exports\"")
                 .replace("absoluteFile.parentFile.", "absoluteFile.parentFile!!.")
                 .replace("temp.absoluteFile.parentFile.let", "temp.absoluteFile.parentFile!!.let")
                 .replace("File(System.getProperty(\"user.home\"))", "File(System.getProperty(\"user.home\").orEmpty())")
@@ -42,8 +42,8 @@ val syncPcStandins = tasks.register<Sync>("syncPcStandins") {
                 .replace("ProcessHandle.current().pid()", "android.os.Process.myPid().toLong()")
         }
     }
-    from("../pc/src/main/kotlin/app/absentmotion/pc/engine") { include("VideoSource.kt"); into("pcengine") }
-    into(layout.buildDirectory.dir("generated/pc/app/absentmotion"))
+    from("../pc/src/main/kotlin/app/automotion/pc/engine") { include("VideoSource.kt"); into("pcengine") }
+    into(layout.buildDirectory.dir("generated/pc/app/automotion"))
     outputs.upToDateWhen { false }
     doLast {
         destinationDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { f ->
@@ -111,9 +111,9 @@ fun lockedBodies(source: String): String {
 
 val missingNative = Regex("""external fun ([^\n]*?)\s*$""", RegexOption.MULTILINE)
 val bridgedShared = mapOf(
-    "app/absentmotion/audio/FxRack.kt" to "NativeFxJni", "app/absentmotion/ai/Captions.kt" to "WhisperJni", "app/absentmotion/ai/NoiseReduction.kt" to "NoiseReductionJni",
-    "app/absentmotion/ai/AiNative.kt" to "AiNativeJni", "app/absentmotion/media/FaceDetector.kt" to "FaceDetectorJni", "app/absentmotion/media/MotionTracker.kt" to "MotionTrackerJni", "app/absentmotion/media/ObjectTracker.kt" to "ObjectTrackerJni",
-    "app/absentmotion/tools/custom/ToolJs.kt" to "ToolJsNative", "app/absentmotion/tools/PyEngine.kt" to "PyJni",
+    "app/automotion/audio/FxRack.kt" to "NativeFxJni", "app/automotion/ai/Captions.kt" to "WhisperJni", "app/automotion/ai/NoiseReduction.kt" to "NoiseReductionJni",
+    "app/automotion/ai/AiNative.kt" to "AiNativeJni", "app/automotion/media/FaceDetector.kt" to "FaceDetectorJni", "app/automotion/media/MotionTracker.kt" to "MotionTrackerJni", "app/automotion/media/ObjectTracker.kt" to "ObjectTrackerJni",
+    "app/automotion/tools/custom/ToolJs.kt" to "ToolJsNative", "app/automotion/tools/PyEngine.kt" to "PyJni",
 )
 fun bridgedExternals(text: String, target: String): String = missingNative.replace(text) { m ->
     val sig = m.groupValues[1]
@@ -123,17 +123,17 @@ fun bridgedExternals(text: String, target: String): String = missingNative.repla
 fun withoutExternals(text: String): String = missingNative.replace(text) { "fun ${it.groupValues[1]}${if (it.groupValues[1].endsWith(")")) ": Unit" else ""} = throw UnsupportedOperationException(\"This part has no iOS version yet\")" }
 
 val sharedPatches = mapOf(
-    "object : LinkedHashMap<" to "object : app.absentmotion.ios.AccessMap<",
+    "object : LinkedHashMap<" to "object : app.automotion.ios.AccessMap<",
     ".stackTrace.firstOrNull()" to ".jvmStackTrace.firstOrNull()",
     "matchEntire(share.rawPath)" to "matchEntire(share.rawPath.orEmpty())",
     "f.toURI().rawPath.trimEnd" to "f.toURI().rawPath.orEmpty().trimEnd",
 )
 
 val swiftNames = listOf(
-    Triple("app/absentmotion/model/DrawingModel.kt", "class Stroke(", "DrawnStroke"), Triple("app/absentmotion/ui/editor/EditorMenus.kt", "class BackgroundChoice(", "EditorBackgroundChoice"),
-    Triple("app/absentmotion/export/ExportChoices.kt", "class Choice<", "ExportChoice"), Triple("app/absentmotion/ai/AiVideo.kt", "class VideoJob(", "AiVideoJob"),
-    Triple("app/absentmotion/export/ExportOptions.kt", "class AudioCodec(", "ExportAudioCodec"), Triple("app/absentmotion/ui/home/NewProjectSheet.kt", "class Form(", "ProjectForm"),
-    Triple("app/absentmotion/model/Styling.kt", "class StrokeStyle(", "LayerStrokeStyle"), Triple("app/absentmotion/library/CrashDetails.kt", "class Snapshot(", "CrashSnapshot"),
+    Triple("app/automotion/model/DrawingModel.kt", "class Stroke(", "DrawnStroke"), Triple("app/automotion/ui/editor/EditorMenus.kt", "class BackgroundChoice(", "EditorBackgroundChoice"),
+    Triple("app/automotion/export/ExportChoices.kt", "class Choice<", "ExportChoice"), Triple("app/automotion/ai/AiVideo.kt", "class VideoJob(", "AiVideoJob"),
+    Triple("app/automotion/export/ExportOptions.kt", "class AudioCodec(", "ExportAudioCodec"), Triple("app/automotion/ui/home/NewProjectSheet.kt", "class Form(", "ProjectForm"),
+    Triple("app/automotion/model/Styling.kt", "class StrokeStyle(", "LayerStrokeStyle"), Triple("app/automotion/library/CrashDetails.kt", "class Snapshot(", "CrashSnapshot"),
 ).groupBy { it.first }
 
 val lockedShared = tasks.register("lockedShared") {
@@ -188,18 +188,18 @@ kotlin {
 
 val generateStrings = tasks.register("generateStrings") {
     val source = file("../shared/res/values/strings.xml")
-    val out = layout.buildDirectory.file("generated/strings/app/absentmotion/R.kt")
+    val out = layout.buildDirectory.file("generated/strings/app/automotion/R.kt")
     inputs.file(source)
-    inputs.file("../shared/kotlin/app/absentmotion/ui/theme/Am.kt")
+    inputs.file("../shared/kotlin/app/automotion/ui/theme/Am.kt")
     inputs.file("swift_names.py")
-    outputs.dir("App/AbsentMotion/Generated")
+    outputs.dir("App/AutoMotion/Generated")
     outputs.file(out)
     doLast {
         val text = source.readText()
         val names = Regex("<(string|plurals)\\s+name=\"([^\"]+)\"").findAll(text).map { it.groupValues[1] to it.groupValues[2] }.toList()
         val strings = names.filter { it.first == "string" }.map { it.second }.distinct()
         val plurals = names.filter { it.first == "plurals" }.map { it.second }.distinct()
-        val body = StringBuilder("package app.absentmotion\n\nobject R {\n    object string {\n")
+        val body = StringBuilder("package app.automotion\n\nobject R {\n    object string {\n")
         strings.forEachIndexed { i, n -> body.append("        const val $n = ${0x7f100000 + i}\n") }
         body.append("    }\n    object plurals {\n")
         plurals.forEachIndexed { i, n -> body.append("        const val $n = ${0x7f110000 + i}\n") }
@@ -218,7 +218,7 @@ gradle.taskGraph.whenReady {
 }
 
 val generateBuildConfig = tasks.register("generateBuildConfig") {
-    val out = layout.buildDirectory.file("generated/strings/app/absentmotion/BuildConfig.kt")
+    val out = layout.buildDirectory.file("generated/strings/app/automotion/BuildConfig.kt")
     val version = rootDir.resolve("../version.properties").readLines().associate { it.substringBefore('=').trim() to it.substringAfter('=', "").trim() }
     inputs.property("version", version.toString())
     inputs.property("toolVerificationOff", toolVerificationOff)
@@ -228,7 +228,7 @@ val generateBuildConfig = tasks.register("generateBuildConfig") {
     inputs.property("versionCode", versionCode)
     outputs.file(out)
     doLast {
-        out.get().asFile.apply { parentFile.mkdirs(); writeText("package app.absentmotion\n\nobject BuildConfig {\n    const val APPLICATION_ID = \"app.absentmotion\"\n    const val FLAVOR = \"ios\"\n    const val DEBUG = false\n    const val COMPATIBLE = false\n    const val TOOL_VERIFY_OFF = $toolVerificationOff\n    const val TESTER = false\n    const val VERSION_NAME = \"$versionName\"\n    const val VERSION_CODE = $versionCode\n}\n") }
+        out.get().asFile.apply { parentFile.mkdirs(); writeText("package app.automotion\n\nobject BuildConfig {\n    const val APPLICATION_ID = \"app.automotion\"\n    const val FLAVOR = \"ios\"\n    const val DEBUG = false\n    const val COMPATIBLE = false\n    const val TOOL_VERIFY_OFF = $toolVerificationOff\n    const val TESTER = false\n    const val VERSION_NAME = \"$versionName\"\n    const val VERSION_CODE = $versionCode\n}\n") }
     }
 }
 tasks.matching { it.name.startsWith("compileKotlinIos") || it.name.endsWith("KotlinMetadata") }.configureEach { dependsOn(generateStrings, generateBuildConfig) }

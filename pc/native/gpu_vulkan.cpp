@@ -80,7 +80,7 @@ struct VulkanGpu : DesktopGpu {
         uint32_t loaderVersion = 0;
         if (!createInstance || !instanceVersion || instanceVersion(&loaderVersion) != VK_SUCCESS || loaderVersion < VK_API_VERSION_1_1) return false;
         VkApplicationInfo app = {VK_STRUCTURE_TYPE_APPLICATION_INFO};
-        app.pApplicationName = "AbsentMotion";
+        app.pApplicationName = "AutoMotion";
         app.apiVersion = VK_API_VERSION_1_1;
         VkInstanceCreateInfo instanceInfo = {VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
         instanceInfo.pApplicationInfo = &app;

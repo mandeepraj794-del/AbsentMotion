@@ -108,5 +108,5 @@ set_source_files_properties("${SRC}/tool_core.c" PROPERTIES COMPILE_OPTIONS "-fu
 target_sources(AmEngine PRIVATE "${SRC}/py_bridge.c")
 set_source_files_properties("${SRC}/py_bridge.c" PROPERTIES COMPILE_OPTIONS "-fvisibility=default")
 
-set_target_properties(AmEngine PROPERTIES FRAMEWORK TRUE MACOSX_FRAMEWORK_IDENTIFIER app.absentmotion.engine MACOSX_FRAMEWORK_BUNDLE_VERSION 1 MACOSX_FRAMEWORK_SHORT_VERSION_STRING 1.0
+set_target_properties(AmEngine PROPERTIES FRAMEWORK TRUE MACOSX_FRAMEWORK_IDENTIFIER app.automotion.engine MACOSX_FRAMEWORK_BUNDLE_VERSION 1 MACOSX_FRAMEWORK_SHORT_VERSION_STRING 1.0
     PUBLIC_HEADER "am_desktopnative.h;am_ffampnative.h;am_nativefxjni.h" INSTALL_NAME_DIR "@rpath" BUILD_WITH_INSTALL_RPATH TRUE)

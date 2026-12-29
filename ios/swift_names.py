@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "ios/App/AbsentMotion/Generated"
+OUT = ROOT / "ios/App/AutoMotion/Generated"
 KEYWORDS = set("as associatedtype break case catch class continue default defer deinit do else enum extension fallthrough false fileprivate for func guard if import in init inout internal is let nil open operator private protocol public repeat rethrows return self static struct subscript super switch throw throws true try typealias var where while Type Protocol".split())
 
 
@@ -23,7 +23,7 @@ def strings():
 
 
 def colours():
-    text = (ROOT / "shared/kotlin/app/absentmotion/ui/theme/Am.kt").read_text().split("\nobject Am ", 1)[1]
+    text = (ROOT / "shared/kotlin/app/automotion/ui/theme/Am.kt").read_text().split("\nobject Am ", 1)[1]
     names = re.findall(r"^    val (\w+)(?:: Color)? get\(\)", text, re.M)
     return "import SwiftUI\n\nenum Am {\n" + "\n".join(f"    static var {n}: Color {{ Color(AmApp.Am.shared.{n}) }}" for n in names if n not in ("homeIsLight", "navyIsLight")) + "\n}\n"
 

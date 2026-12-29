@@ -15,16 +15,16 @@ ID = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$")
 FLAG = re.compile(r"(?:const )?val (\w+)(?:: Boolean)? = (true|false)")
 GATE = re.compile(r"PlatformFeatures\.(\w+)")
 THROWS = re.compile(r"UnsupportedOperationException|NotImplementedError|\bTODO\(|[Nn]ot available|[Nn]ot supported")
-DESKTOP_PLATFORM = "pc/src/standins/kotlin/app/absentmotion/platform/DesktopPlatform.kt"
-IOS_PLATFORM = "ios/src/standins/kotlin/app/absentmotion/platform/IosPlatform.kt"
+DESKTOP_PLATFORM = "pc/src/standins/kotlin/app/automotion/platform/DesktopPlatform.kt"
+IOS_PLATFORM = "ios/src/standins/kotlin/app/automotion/platform/IosPlatform.kt"
 IOS_MAP = ROOT / "tools" / "parity_ios.json"
 IOS_STANDINS = "ios/src/standins/kotlin"
-SWIFT = "ios/App/AbsentMotion"
-APP_KOTLIN = "shared/kotlin/app/absentmotion"
+SWIFT = "ios/App/AutoMotion"
+APP_KOTLIN = "shared/kotlin/app/automotion"
 STRING = re.compile(r"\bR\.(?:string|plurals)\.(\w+)")
 SWIFT_STRING = re.compile(r"(?:\b[RP]|\.shared)\.(\w+)")
 ANDROID_KOTLIN = "android/src/main/kotlin"
-ANDROID_PLATFORM = "android/src/main/kotlin/app/absentmotion/platform/AndroidPlatform.kt"
+ANDROID_PLATFORM = "android/src/main/kotlin/app/automotion/platform/AndroidPlatform.kt"
 PLATFORM_FUN = re.compile(r"^(?:internal )?(?:suspend )?fun (\w+)\([^\n]*?\)(?:: [^={\n]+)? *(= *[^\n]*|\{[^\n]*)$", re.M)
 EMPTY = re.compile(r"^(?:= (?:null|Unit|false|0|\"\"|emptyList\(\)|emptySet\(\)|emptyMap\(\))|\{ *\})$")
 SHARED_KOTLIN = "shared/kotlin"
@@ -205,7 +205,7 @@ def kotlin_screens():
         if not skipped:
             plain.update(STRING.findall("\n".join(p for p in parts if "@Composable" not in p)))
     borrowed = re.search(r"val pcStandins = listOf\((.*?)\n\)", (ROOT / "ios/build.gradle.kts").read_text(encoding="utf-8"), re.S).group(1)
-    for path in kotlin(IOS_STANDINS) + [ROOT / STANDINS / "kotlin/app/absentmotion" / name for name in re.findall(r'"([^"]+)"', borrowed)]:
+    for path in kotlin(IOS_STANDINS) + [ROOT / STANDINS / "kotlin/app/automotion" / name for name in re.findall(r'"([^"]+)"', borrowed)]:
         plain.update(STRING.findall(path.read_text(encoding="utf-8")))
     return screens, plain
 

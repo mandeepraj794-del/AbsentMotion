@@ -94,7 +94,7 @@ final class MediaPick: NSObject, PHPickerViewControllerDelegate {
     let inbox: URL
     let stillsOnly: Bool
     let done: ([String]) -> Void
-    private let serial = DispatchQueue(label: "app.absentmotion.pick")
+    private let serial = DispatchQueue(label: "app.automotion.pick")
 
     init(inbox: URL, stillsOnly: Bool, done: @escaping ([String]) -> Void) {
         self.inbox = inbox
@@ -320,7 +320,7 @@ final class NativeHost: NSObject, IosNative, PHPhotoLibraryChangeObserver {
     private var names: [String: (String, String)] = [:]
     private var scoped: [String: (url: URL, count: Int)] = [:]
     private let scopedLock = NSLock()
-    private let gallery = DispatchQueue(label: "app.absentmotion.gallery")
+    private let gallery = DispatchQueue(label: "app.automotion.gallery")
     private var watching = false
     private let stateLock = NSLock()
     private var inBackground = false

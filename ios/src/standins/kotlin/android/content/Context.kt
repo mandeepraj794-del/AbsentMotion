@@ -1,21 +1,21 @@
 package android.content
 
 import android.net.Uri
-import app.absentmotion.ios.Strings
+import app.automotion.ios.Strings
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.Properties
 
 @kotlin.native.ObjCName("DroidContext") open class Context {
-    open val filesDir: File get() = app.absentmotion.ios.IosOs.filesDir
-    open val cacheDir: File get() = app.absentmotion.ios.IosOs.cacheDir
+    open val filesDir: File get() = app.automotion.ios.IosOs.filesDir
+    open val cacheDir: File get() = app.automotion.ios.IosOs.cacheDir
     open val noBackupFilesDir: File get() = filesDir
     open val externalCacheDir: File? get() = cacheDir
     open fun getExternalFilesDir(type: String?): File? = Desk.dataDir.resolve("external").resolve(type ?: "").also { it.mkdirs() }
     open fun getDir(name: String, mode: Int): File = Desk.dataDir.resolve("app_$name").also { it.mkdirs() }
     open val applicationContext: Context get() = this
-    open val packageName: String get() = "app.absentmotion"
+    open val packageName: String get() = "app.automotion"
     open val assets: AssetManager get() = AssetManager
     open val contentResolver: ContentResolver get() = ContentResolver
     open val resources: android.content.res.Resources get() = android.content.res.Resources
@@ -33,12 +33,12 @@ import java.util.Properties
         android.net.ConnectivityManager::class.java -> Services.connectivity
         else -> throw IllegalStateException("No ${type.simpleName} on iOS")
     } as T
-    open val mainExecutor: java.util.concurrent.Executor get() = java.util.concurrent.Executor { app.absentmotion.ios.Main.post { it.run() } }
+    open val mainExecutor: java.util.concurrent.Executor get() = java.util.concurrent.Executor { app.automotion.ios.Main.post { it.run() } }
     open fun createConfigurationContext(config: android.content.res.Configuration): Context = this
-    open fun startActivity(intent: android.content.Intent) { if (intent.action?.startsWith("android.settings.") == true) app.absentmotion.ios.IosHost.native?.openSettings() }
+    open fun startActivity(intent: android.content.Intent) { if (intent.action?.startsWith("android.settings.") == true) app.automotion.ios.IosHost.native?.openSettings() }
     open fun startActivity(intent: android.content.Intent, options: android.os.Bundle?) {}
     open fun sendBroadcast(intent: android.content.Intent) {}
-    open fun checkSelfPermission(permission: String): Int = if (app.absentmotion.ios.IosGalleryAccess.granted(permission)) 0 else -1
+    open fun checkSelfPermission(permission: String): Int = if (app.automotion.ios.IosGalleryAccess.granted(permission)) 0 else -1
     open fun getColor(id: Int): Int = 0
     open fun getDatabasePath(name: String): File = Desk.dataDir.resolve("databases/$name")
     open fun getFileStreamPath(name: String): File = filesDir.resolve(name)
@@ -63,12 +63,12 @@ import java.util.Properties
 }
 
 object Desk {
-    val dataDir: File get() = (System.getProperty("am.data")?.let(::File) ?: app.absentmotion.ios.IosOs.dataDir).also { it.mkdirs() }
+    val dataDir: File get() = (System.getProperty("am.data")?.let(::File) ?: app.automotion.ios.IosOs.dataDir).also { it.mkdirs() }
     val context = Context()
 }
 
 object AssetManager {
-    fun root(): File = System.getProperty("am.assets")?.let(::File) ?: File(app.absentmotion.ios.IosOs.bundle, "assets")
+    fun root(): File = System.getProperty("am.assets")?.let(::File) ?: File(app.automotion.ios.IosOs.bundle, "assets")
     fun open(path: String): InputStream = root().resolve(path).takeIf { it.isFile }?.inputStream() ?: throw java.io.FileNotFoundException(path)
     fun list(path: String): Array<String> = root().resolve(path).list()?.sorted()?.toTypedArray() ?: emptyArray()
     fun openFd(path: String) = root().resolve(path)
@@ -91,9 +91,9 @@ object ContentResolver {
     fun file(uri: Uri): File? = uri.toFile()
     fun openInputStream(uri: Uri): InputStream? = file(uri)?.takeIf { it.isFile }?.inputStream()
     fun openOutputStream(uri: Uri, mode: String = "w"): OutputStream? = file(uri)?.let { it.parentFile?.mkdirs(); java.io.FileOutputStream(it, mode.contains("a")) }
-    fun getType(uri: Uri): String? = app.absentmotion.ios.IosGallery.mime(uri) ?: file(uri)?.let { Desk.mime(it.name) }
+    fun getType(uri: Uri): String? = app.automotion.ios.IosGallery.mime(uri) ?: file(uri)?.let { Desk.mime(it.name) }
     fun delete(uri: Uri, where: String?, args: Array<String>?): Int = if (file(uri)?.delete() == true) 1 else 0
-    fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, sort: String?): android.database.Cursor? = app.absentmotion.ios.IosGallery.query(uri, projection, selection, args) ?: fileQuery(uri, projection)
+    fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, sort: String?): android.database.Cursor? = app.automotion.ios.IosGallery.query(uri, projection, selection, args) ?: fileQuery(uri, projection)
     private fun fileQuery(uri: Uri, projection: Array<String>?): android.database.Cursor? {
         val f = file(uri)?.takeIf { it.isFile } ?: return null
         val columns = projection ?: arrayOf("_display_name", "_size")
@@ -112,7 +112,7 @@ object ContentResolver {
     fun notifyChange(uri: Uri, observer: android.database.ContentObserver?) {}
     fun takePersistableUriPermission(uri: Uri, flags: Int) {}
     fun loadThumbnail(uri: Uri, size: android.util.Size, signal: android.os.CancellationSignal?): android.graphics.Bitmap {
-        if (app.absentmotion.ios.IosGallery.owns(uri)) return app.absentmotion.ios.IosGallery.thumbnail(uri, maxOf(size.width, size.height)) ?: throw java.io.IOException("No thumbnail")
+        if (app.automotion.ios.IosGallery.owns(uri)) return app.automotion.ios.IosGallery.thumbnail(uri, maxOf(size.width, size.height)) ?: throw java.io.IOException("No thumbnail")
         val f = file(uri)?.takeIf { it.isFile && it.extension.lowercase() !in VIDEO_FILES } ?: throw java.io.IOException("No thumbnail")
         val side = maxOf(size.width, size.height)
         val img = android.graphics.BitmapFactory.decodeThumb(f, side) ?: throw java.io.IOException("No thumbnail")
@@ -126,7 +126,7 @@ fun Desk.mime(name: String): String? = when (name.substringAfterLast('.', "").lo
     "png" -> "image/png"; "jpg", "jpeg" -> "image/jpeg"; "webp" -> "image/webp"; "gif" -> "image/gif"; "svg" -> "image/svg+xml"
     "heic", "heif" -> "image/heic"; "bmp" -> "image/bmp"
     "xml" -> "text/xml"; "json" -> "application/json"; "zip" -> "application/zip"
-    else -> app.absentmotion.library.MediaFiles.mime(name)
+    else -> app.automotion.library.MediaFiles.mime(name)
 }
 
 class SharedPreferences private constructor(private val file: File) {
@@ -180,4 +180,4 @@ object Services {
     val connectivity = android.net.ConnectivityManager()
 }
 
-private val VIDEO_FILES = app.absentmotion.library.MediaFiles.videos.keys
+private val VIDEO_FILES = app.automotion.library.MediaFiles.videos.keys

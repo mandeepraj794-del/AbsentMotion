@@ -172,7 +172,7 @@ class DrawScope(val context: CGContextRef, val size: Size, override val density:
         drawImage(image, dstOffset = IntOffset(topLeft.x.toInt(), topLeft.y.toInt()), dstSize = IntSize(image.width, image.height), alpha = alpha)
 
     fun drawImage(image: ImageBitmap, srcOffset: IntOffset = IntOffset.Zero, srcSize: IntSize = IntSize(image.width, image.height), dstOffset: IntOffset = IntOffset.Zero, dstSize: IntSize = srcSize, alpha: Float = 1f, colorFilter: ColorFilter? = null, filterQuality: FilterQuality = FilterQuality.Low) {
-        val whole = app.absentmotion.ios.DrawnPictures.of(image) ?: return
+        val whole = app.automotion.ios.DrawnPictures.of(image) ?: return
         val part = if (srcOffset.x == 0 && srcOffset.y == 0 && srcSize.width == image.width && srcSize.height == image.height) null
             else CGImageCreateWithImageInRect(whole, CGRectMake(srcOffset.x.toDouble(), srcOffset.y.toDouble(), srcSize.width.toDouble(), srcSize.height.toDouble()))
         CGContextSaveGState(context)

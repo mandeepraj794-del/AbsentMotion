@@ -63,7 +63,7 @@ private struct QrCamera: UIViewRepresentable {
 final class QrCameraView: UIView, AVCaptureMetadataOutputObjectsDelegate {
     var found: (String) -> Void
     private let session = AVCaptureSession()
-    private let queue = DispatchQueue(label: "app.absentmotion.qr")
+    private let queue = DispatchQueue(label: "app.automotion.qr")
     private var turn: AVCaptureDevice.RotationCoordinator?
     private var watch: NSKeyValueObservation?
 

@@ -41,7 +41,7 @@ private struct AboutPage: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 16) {
                     VStack(alignment: .leading, spacing: 2) {
-                        label("AbsentMotion", 26, Am.Navy, .bold)
+                        label("AutoMotion", 26, Am.Navy, .bold)
                         if !version.isEmpty { label(tr(Tier.shared.compatible ? R.about_version_compatible : R.about_version, isolated(version, direction)), 14, Am.HomeMid) }
                         if let notes {
                             Press(tr(R.whats_new_see, WhatsNewNotes.shared.key(versionName: version) ?? notes), scale: 0.97, action: whatsNew) {

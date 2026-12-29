@@ -281,7 +281,7 @@ Frames* frames(jlong h) { return reinterpret_cast<Frames*>(h); }
 
 }
 
-#define JNI(name) Java_app_absentmotion_media_FfampNative_##name
+#define JNI(name) Java_app_automotion_media_FfampNative_##name
 extern "C" {
 
 JNIEXPORT jstring JNICALL JNI(probe)(JNIEnv* e, jobject, jstring path) {

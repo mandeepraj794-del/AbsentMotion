@@ -1,0 +1,191 @@
+package app.automotion.aiassistant
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+data class AuthUserSession(
+    val uid: String,
+    val email: String,
+    val displayName: String,
+    val authProvider: String,
+    val apiKeyPrefix: String,
+    val dailyUsed: Int,
+    val dailyLimit: Int,
+    val serverGeminiReady: Boolean,
+    val serverOpenAiReady: Boolean,
+    val serverClaudeReady: Boolean,
+    val role: String = "user",
+) {
+    val isServerVerifiedAdmin: Boolean
+        get() = role == "admin" && authProvider == "admin_code"
+
+    fun isServerReadyFor(provider: AiProviderKind): Boolean = when (provider) {
+        AiProviderKind.GEMINI -> serverGeminiReady
+        AiProviderKind.OPENAI -> serverOpenAiReady
+        AiProviderKind.CLAUDE -> serverClaudeReady
+        AiProviderKind.CUSTOM -> false
+    }
+}
+
+class AuthSessionStore(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun isSignedIn(): Boolean =
+        prefs.getString(KEY_UID, "").orEmpty().isNotBlank() &&
+            (prefs.getString(KEY_REFRESH_ENC, "").orEmpty().isNotBlank() ||
+                (prefs.getString(KEY_AUTH_PROVIDER, "").orEmpty() == "admin_code" &&
+                    prefs.getString(KEY_ID_ENC, "").orEmpty().isNotBlank() &&
+                    System.currentTimeMillis() < prefs.getLong(KEY_EXPIRES_AT, 0L)))
+
+    fun currentSession(): AuthUserSession? {
+        val uid = prefs.getString(KEY_UID, "").orEmpty()
+        if (uid.isBlank() || !isSignedIn()) return null
+        return AuthUserSession(
+            uid = uid,
+            email = prefs.getString(KEY_EMAIL, "").orEmpty(),
+            displayName = prefs.getString(KEY_DISPLAY_NAME, "").orEmpty(),
+            authProvider = prefs.getString(KEY_AUTH_PROVIDER, "").orEmpty(),
+            apiKeyPrefix = prefs.getString(KEY_PROXY_PREFIX, "").orEmpty(),
+            dailyUsed = prefs.getInt(KEY_DAILY_USED, 0),
+            dailyLimit = prefs.getInt(KEY_DAILY_LIMIT, 100),
+            serverGeminiReady = prefs.getBoolean(KEY_SRV_GEMINI, false),
+            serverOpenAiReady = prefs.getBoolean(KEY_SRV_OPENAI, false),
+            serverClaudeReady = prefs.getBoolean(KEY_SRV_CLAUDE, false),
+            role = prefs.getString(KEY_ROLE, "user").orEmpty().ifBlank { "user" },
+        )
+    }
+
+    fun saveTokens(idToken: String, refreshToken: String, expiresAtEpochMs: Long) {
+        val ed = prefs.edit()
+            .putString(KEY_ID_ENC, encrypt(idToken))
+            .putLong(KEY_EXPIRES_AT, expiresAtEpochMs)
+        if (refreshToken.isNotBlank()) {
+            ed.putString(KEY_REFRESH_ENC, encrypt(refreshToken))
+        }
+        ed.apply()
+    }
+
+    fun saveProxyApiKey(rawKey: String, prefix: String) {
+        if (rawKey.isBlank()) return
+        prefs.edit()
+            .putString(KEY_PROXY_ENC, encrypt(rawKey))
+            .putString(KEY_PROXY_PREFIX, prefix)
+            .apply()
+    }
+
+    fun saveProfile(
+        uid: String,
+        email: String,
+        displayName: String,
+        authProvider: String,
+        apiKeyPrefix: String = prefs.getString(KEY_PROXY_PREFIX, "").orEmpty(),
+        dailyUsed: Int = prefs.getInt(KEY_DAILY_USED, 0),
+        dailyLimit: Int = prefs.getInt(KEY_DAILY_LIMIT, 100),
+        serverGeminiReady: Boolean = prefs.getBoolean(KEY_SRV_GEMINI, false),
+        serverOpenAiReady: Boolean = prefs.getBoolean(KEY_SRV_OPENAI, false),
+        serverClaudeReady: Boolean = prefs.getBoolean(KEY_SRV_CLAUDE, false),
+        role: String = "user",
+    ) {
+        prefs.edit()
+            .putString(KEY_UID, uid)
+            .putString(KEY_EMAIL, email)
+            .putString(KEY_DISPLAY_NAME, displayName)
+            .putString(KEY_AUTH_PROVIDER, authProvider)
+            .putString(KEY_PROXY_PREFIX, apiKeyPrefix)
+            .putInt(KEY_DAILY_USED, dailyUsed)
+            .putInt(KEY_DAILY_LIMIT, dailyLimit)
+            .putBoolean(KEY_SRV_GEMINI, serverGeminiReady)
+            .putBoolean(KEY_SRV_OPENAI, serverOpenAiReady)
+            .putBoolean(KEY_SRV_CLAUDE, serverClaudeReady)
+            .putString(KEY_ROLE, role)
+            .apply()
+    }
+
+    fun updateQuota(dailyUsed: Int, dailyLimit: Int) {
+        prefs.edit()
+            .putInt(KEY_DAILY_USED, dailyUsed)
+            .putInt(KEY_DAILY_LIMIT, dailyLimit)
+            .apply()
+    }
+
+    fun idToken(): String? = decrypt(KEY_ID_ENC)
+    fun refreshToken(): String? = decrypt(KEY_REFRESH_ENC)
+    fun proxyApiKey(): String? = decrypt(KEY_PROXY_ENC)
+    fun expiresAtEpochMs(): Long = prefs.getLong(KEY_EXPIRES_AT, 0L)
+
+    fun clear() {
+        prefs.edit().clear().apply()
+    }
+
+    private fun encrypt(raw: String): String {
+        val plain = raw.toByteArray(Charsets.UTF_8)
+        return try {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
+            val iv = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
+            val encrypted = Base64.encodeToString(cipher.doFinal(plain), Base64.NO_WRAP)
+            "$iv:$encrypted"
+        } finally {
+            plain.fill(0)
+        }
+    }
+
+    private fun decrypt(prefKey: String): String? {
+        val encoded = prefs.getString(prefKey, null) ?: return null
+        return runCatching {
+            val parts = encoded.split(":")
+            if (parts.size != 2) return null
+            val iv = Base64.decode(parts[0], Base64.NO_WRAP)
+            val data = Base64.decode(parts[1], Base64.NO_WRAP)
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateSecretKey(), GCMParameterSpec(128, iv))
+            String(cipher.doFinal(data), Charsets.UTF_8)
+        }.getOrNull()
+    }
+
+    private fun getOrCreateSecretKey(): SecretKey {
+        val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
+        val existing = ks.getKey(KEY_ALIAS, null)
+        if (existing is SecretKey) return existing
+        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
+        val spec = KeyGenParameterSpec.Builder(
+            KEY_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+        )
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .build()
+        gen.init(spec)
+        return gen.generateKey()
+    }
+
+    private companion object {
+        const val PREFS_NAME = "am_ai_auth_session"
+        const val KEY_UID = "uid"
+        const val KEY_EMAIL = "email"
+        const val KEY_DISPLAY_NAME = "display_name"
+        const val KEY_AUTH_PROVIDER = "auth_provider"
+        const val KEY_ID_ENC = "id_tok_enc"
+        const val KEY_REFRESH_ENC = "refresh_tok_enc"
+        const val KEY_EXPIRES_AT = "id_expires_at"
+        const val KEY_PROXY_ENC = "proxy_key_enc"
+        const val KEY_PROXY_PREFIX = "proxy_key_prefix"
+        const val KEY_DAILY_USED = "daily_used"
+        const val KEY_DAILY_LIMIT = "daily_limit"
+        const val KEY_SRV_GEMINI = "srv_gemini_ready"
+        const val KEY_SRV_OPENAI = "srv_openai_ready"
+        const val KEY_SRV_CLAUDE = "srv_claude_ready"
+        const val KEY_ROLE = "verified_role"
+        const val KEYSTORE_PROVIDER = "AndroidKeyStore"
+        const val KEY_ALIAS = "absentmotion_auth_aes"
+        const val TRANSFORMATION = "AES/GCM/NoPadding"
+    }
+}

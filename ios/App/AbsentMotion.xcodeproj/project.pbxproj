@@ -19,14 +19,14 @@
 			containerPortal = A60000000000000000000001 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = A50000000000000000000001;
-			remoteInfo = AbsentMotion;
+			remoteInfo = AutoMotion;
 		};
 		B20000000000000000000007 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = A60000000000000000000001 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = A50000000000000000000001;
-			remoteInfo = AbsentMotion;
+			remoteInfo = AutoMotion;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -48,29 +48,29 @@
 /* Begin PBXFileReference section */
 		A20000000000000000000003 /* AmApp.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; path = AmApp.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		A20000000000000000000004 /* AmEngine.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; path = AmEngine.framework; sourceTree = BUILT_PRODUCTS_DIR; };
-		A20000000000000000000005 /* AbsentMotion.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AbsentMotion.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		A20000000000000000000009 /* AbsentMotion.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = AbsentMotion.xcconfig; sourceTree = "<group>"; };
-		B10000000000000000000006 /* AbsentMotionTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AbsentMotionTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		B20000000000000000000006 /* AbsentMotionUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AbsentMotionUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A20000000000000000000005 /* AutoMotion.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AutoMotion.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A20000000000000000000009 /* AutoMotion.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = AutoMotion.xcconfig; sourceTree = "<group>"; };
+		B10000000000000000000006 /* AutoMotionTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AutoMotionTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		B20000000000000000000006 /* AutoMotionUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AutoMotionUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		A90000000000000000000001 /* Exceptions for "AbsentMotion" folder in "AbsentMotion" target */ = {
+		A90000000000000000000001 /* Exceptions for "AutoMotion" folder in "AutoMotion" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
 			);
-			target = A50000000000000000000001 /* AbsentMotion */;
+			target = A50000000000000000000001 /* AutoMotion */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		A40000000000000000000002 /* AbsentMotion */ = {
+		A40000000000000000000002 /* AutoMotion */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
-				A90000000000000000000001 /* Exceptions for "AbsentMotion" folder in "AbsentMotion" target */,
+				A90000000000000000000001 /* Exceptions for "AutoMotion" folder in "AutoMotion" target */,
 			);
-			path = AbsentMotion;
+			path = AutoMotion;
 			sourceTree = "<group>";
 		};
 		B10000000000000000000005 /* Tests */ = {
@@ -101,8 +101,8 @@
 		A40000000000000000000001 = {
 			isa = PBXGroup;
 			children = (
-				A20000000000000000000009 /* AbsentMotion.xcconfig */,
-				A40000000000000000000002 /* AbsentMotion */,
+				A20000000000000000000009 /* AutoMotion.xcconfig */,
+				A40000000000000000000002 /* AutoMotion */,
 				B10000000000000000000005 /* Tests */,
 				B20000000000000000000005 /* UITests */,
 				A40000000000000000000003 /* Frameworks */,
@@ -122,9 +122,9 @@
 		A40000000000000000000004 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				A20000000000000000000005 /* AbsentMotion.app */,
-				B10000000000000000000006 /* AbsentMotionTests.xctest */,
-				B20000000000000000000006 /* AbsentMotionUITests.xctest */,
+				A20000000000000000000005 /* AutoMotion.app */,
+				B10000000000000000000006 /* AutoMotionTests.xctest */,
+				B20000000000000000000006 /* AutoMotionUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -132,9 +132,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		A50000000000000000000001 /* AbsentMotion */ = {
+		A50000000000000000000001 /* AutoMotion */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = A70000000000000000000002 /* Build configuration list for PBXNativeTarget "AbsentMotion" */;
+			buildConfigurationList = A70000000000000000000002 /* Build configuration list for PBXNativeTarget "AutoMotion" */;
 			buildPhases = (
 				A30000000000000000000005 /* Copy Kotlin and engine frameworks */,
 				A30000000000000000000003 /* Sources */,
@@ -147,16 +147,16 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				A40000000000000000000002 /* AbsentMotion */,
+				A40000000000000000000002 /* AutoMotion */,
 			);
-			name = AbsentMotion;
-			productName = AbsentMotion;
-			productReference = A20000000000000000000005 /* AbsentMotion.app */;
+			name = AutoMotion;
+			productName = AutoMotion;
+			productReference = A20000000000000000000005 /* AutoMotion.app */;
 			productType = "com.apple.product-type.application";
 		};
-		B10000000000000000000001 /* AbsentMotionTests */ = {
+		B10000000000000000000001 /* AutoMotionTests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = B10000000000000000000002 /* Build configuration list for PBXNativeTarget "AbsentMotionTests" */;
+			buildConfigurationList = B10000000000000000000002 /* Build configuration list for PBXNativeTarget "AutoMotionTests" */;
 			buildPhases = (
 				B10000000000000000000003 /* Sources */,
 			);
@@ -168,14 +168,14 @@
 			fileSystemSynchronizedGroups = (
 				B10000000000000000000005 /* Tests */,
 			);
-			name = AbsentMotionTests;
-			productName = AbsentMotionTests;
-			productReference = B10000000000000000000006 /* AbsentMotionTests.xctest */;
+			name = AutoMotionTests;
+			productName = AutoMotionTests;
+			productReference = B10000000000000000000006 /* AutoMotionTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
-		B20000000000000000000001 /* AbsentMotionUITests */ = {
+		B20000000000000000000001 /* AutoMotionUITests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = B20000000000000000000002 /* Build configuration list for PBXNativeTarget "AbsentMotionUITests" */;
+			buildConfigurationList = B20000000000000000000002 /* Build configuration list for PBXNativeTarget "AutoMotionUITests" */;
 			buildPhases = (
 				B20000000000000000000003 /* Sources */,
 			);
@@ -187,9 +187,9 @@
 			fileSystemSynchronizedGroups = (
 				B20000000000000000000005 /* UITests */,
 			);
-			name = AbsentMotionUITests;
-			productName = AbsentMotionUITests;
-			productReference = B20000000000000000000006 /* AbsentMotionUITests.xctest */;
+			name = AutoMotionUITests;
+			productName = AutoMotionUITests;
+			productReference = B20000000000000000000006 /* AutoMotionUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 /* End PBXNativeTarget section */
@@ -210,7 +210,7 @@
 					};
 				};
 			};
-			buildConfigurationList = A70000000000000000000001 /* Build configuration list for PBXProject "AbsentMotion" */;
+			buildConfigurationList = A70000000000000000000001 /* Build configuration list for PBXProject "AutoMotion" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -222,9 +222,9 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				A50000000000000000000001 /* AbsentMotion */,
-				B10000000000000000000001 /* AbsentMotionTests */,
-				B20000000000000000000001 /* AbsentMotionUITests */,
+				A50000000000000000000001 /* AutoMotion */,
+				B10000000000000000000001 /* AutoMotionTests */,
+				B20000000000000000000001 /* AutoMotionUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -284,12 +284,12 @@
 /* Begin PBXTargetDependency section */
 		B10000000000000000000004 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = A50000000000000000000001 /* AbsentMotion */;
+			target = A50000000000000000000001 /* AutoMotion */;
 			targetProxy = B10000000000000000000007 /* PBXContainerItemProxy */;
 		};
 		B20000000000000000000004 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = A50000000000000000000001 /* AbsentMotion */;
+			target = A50000000000000000000001 /* AutoMotion */;
 			targetProxy = B20000000000000000000007 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
@@ -327,7 +327,7 @@
 		};
 		A80000000000000000000003 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = A20000000000000000000009 /* AbsentMotion.xcconfig */;
+			baseConfigurationReference = A20000000000000000000009 /* AutoMotion.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CURRENT_PROJECT_VERSION = 1;
@@ -335,15 +335,15 @@
 				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
 				FRAMEWORK_SEARCH_PATHS = "$(inherited) $(BUILT_PRODUCTS_DIR)";
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = AbsentMotion/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = AbsentMotion;
+				INFOPLIST_FILE = AutoMotion/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = AutoMotion;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = NO;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 5.6.0;
-				PRODUCT_BUNDLE_IDENTIFIER = app.absentmotion.ios;
-				PRODUCT_NAME = AbsentMotion;
+				PRODUCT_BUNDLE_IDENTIFIER = app.automotion.ios;
+				PRODUCT_NAME = AutoMotion;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -352,7 +352,7 @@
 		};
 		A80000000000000000000004 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = A20000000000000000000009 /* AbsentMotion.xcconfig */;
+			baseConfigurationReference = A20000000000000000000009 /* AutoMotion.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CURRENT_PROJECT_VERSION = 1;
@@ -360,15 +360,15 @@
 				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
 				FRAMEWORK_SEARCH_PATHS = "$(inherited) $(BUILT_PRODUCTS_DIR)";
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = AbsentMotion/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = AbsentMotion;
+				INFOPLIST_FILE = AutoMotion/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = AutoMotion;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = NO;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 5.6.0;
-				PRODUCT_BUNDLE_IDENTIFIER = app.absentmotion.ios;
-				PRODUCT_NAME = AbsentMotion;
+				PRODUCT_BUNDLE_IDENTIFIER = app.automotion.ios;
+				PRODUCT_NAME = AutoMotion;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -377,15 +377,15 @@
 		};
 		B10000000000000000000008 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = A20000000000000000000009 /* AbsentMotion.xcconfig */;
+			baseConfigurationReference = A20000000000000000000009 /* AutoMotion.xcconfig */;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/AbsentMotion.app/AbsentMotion";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/AutoMotion.app/AutoMotion";
 				CURRENT_PROJECT_VERSION = 1;
 				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
 				FRAMEWORK_SEARCH_PATHS = "$(inherited) $(BUILT_PRODUCTS_DIR)";
 				GENERATE_INFOPLIST_FILE = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = app.absentmotion.ios.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = app.automotion.ios.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_VERSION = 5.0;
@@ -395,15 +395,15 @@
 		};
 		B10000000000000000000009 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = A20000000000000000000009 /* AbsentMotion.xcconfig */;
+			baseConfigurationReference = A20000000000000000000009 /* AutoMotion.xcconfig */;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/AbsentMotion.app/AbsentMotion";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/AutoMotion.app/AutoMotion";
 				CURRENT_PROJECT_VERSION = 1;
 				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
 				FRAMEWORK_SEARCH_PATHS = "$(inherited) $(BUILT_PRODUCTS_DIR)";
 				GENERATE_INFOPLIST_FILE = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = app.absentmotion.ios.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = app.automotion.ios.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_VERSION = 5.0;
@@ -413,14 +413,14 @@
 		};
 		B20000000000000000000008 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = A20000000000000000000009 /* AbsentMotion.xcconfig */;
+			baseConfigurationReference = A20000000000000000000009 /* AutoMotion.xcconfig */;
 			buildSettings = {
-				TEST_TARGET_NAME = AbsentMotion;
+				TEST_TARGET_NAME = AutoMotion;
 				CURRENT_PROJECT_VERSION = 1;
 				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
 				FRAMEWORK_SEARCH_PATHS = "$(inherited) $(BUILT_PRODUCTS_DIR)";
 				GENERATE_INFOPLIST_FILE = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = app.absentmotion.ios.uitests;
+				PRODUCT_BUNDLE_IDENTIFIER = app.automotion.ios.uitests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_VERSION = 5.0;
@@ -430,14 +430,14 @@
 		};
 		B20000000000000000000009 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = A20000000000000000000009 /* AbsentMotion.xcconfig */;
+			baseConfigurationReference = A20000000000000000000009 /* AutoMotion.xcconfig */;
 			buildSettings = {
-				TEST_TARGET_NAME = AbsentMotion;
+				TEST_TARGET_NAME = AutoMotion;
 				CURRENT_PROJECT_VERSION = 1;
 				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
 				FRAMEWORK_SEARCH_PATHS = "$(inherited) $(BUILT_PRODUCTS_DIR)";
 				GENERATE_INFOPLIST_FILE = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = app.absentmotion.ios.uitests;
+				PRODUCT_BUNDLE_IDENTIFIER = app.automotion.ios.uitests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_VERSION = 5.0;
@@ -448,7 +448,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		A70000000000000000000001 /* Build configuration list for PBXProject "AbsentMotion" */ = {
+		A70000000000000000000001 /* Build configuration list for PBXProject "AutoMotion" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				A80000000000000000000001 /* Debug */,
@@ -457,7 +457,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		A70000000000000000000002 /* Build configuration list for PBXNativeTarget "AbsentMotion" */ = {
+		A70000000000000000000002 /* Build configuration list for PBXNativeTarget "AutoMotion" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				A80000000000000000000003 /* Debug */,
@@ -466,7 +466,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		B10000000000000000000002 /* Build configuration list for PBXNativeTarget "AbsentMotionTests" */ = {
+		B10000000000000000000002 /* Build configuration list for PBXNativeTarget "AutoMotionTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				B10000000000000000000008 /* Debug */,
@@ -475,7 +475,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		B20000000000000000000002 /* Build configuration list for PBXNativeTarget "AbsentMotionUITests" */ = {
+		B20000000000000000000002 /* Build configuration list for PBXNativeTarget "AutoMotionUITests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				B20000000000000000000008 /* Debug */,

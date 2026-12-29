@@ -103,7 +103,7 @@ struct DrawerAppCard: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
-                    label("AbsentMotion", 15, Am.HomeInk, .bold).lineLimit(1)
+                    label("AutoMotion", 15, Am.HomeInk, .bold).lineLimit(1)
                     if !version.isEmpty { label(tr(R.about_version, isolated(version, direction)), 12, Am.HomeMid).lineLimit(1) }
                 }
                 .frame(maxWidth: 140, alignment: .leading).padding(.trailing, 8)

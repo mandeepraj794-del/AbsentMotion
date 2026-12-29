@@ -14,7 +14,7 @@ WANTED = {"ui/editor/desk/DeskTimelineControls.kt", "ui/editor/desk/DeskTimeline
 PAINT = re.compile(r"Brush\.sweepGradient")
 LOGIC = {name for file in (ROOT / "ios/logic").glob("*.txt") for name in file.read_text().split()}
 ONLY_IN_COMPOSABLES = {"selected", "stateDescription", "contentDescription", "onClick", "Row", "Column", "Box", "Text", "Icon"}
-AWAITED = {name for file in (ROOT / "ios/App/AbsentMotion").rglob("*.swift") for name in re.findall(r"\bawait\s+(?:[A-Za-z_]\w*[!?]?(?:\([^()]*\))?\.)*([a-zA-Z_]\w*)\(", file.read_text())}
+AWAITED = {name for file in (ROOT / "ios/App/AutoMotion").rglob("*.swift") for name in re.findall(r"\bawait\s+(?:[A-Za-z_]\w*[!?]?(?:\([^()]*\))?\.)*([a-zA-Z_]\w*)\(", file.read_text())}
 WAITING = re.compile(r"^( *)((?:[a-z]+ )*)suspend fun ((?:<[^>\n]*> )?(?:[A-Z][\w<>?*,. ]*\.)?)(\w+)\(", re.M)
 MODIFIERS = re.compile(r"androidx\.compose\.(foundation\.layout|ui\.draw|foundation|ui\.input\.key)\.[a-z]\w*$")
 
@@ -33,7 +33,7 @@ def known():
 def standin_names():
     listed = re.findall(r'"((?:\w+/)+\w+\.kt)"', (ROOT / "ios/build.gradle.kts").read_text())
     out = {}
-    for path in list((STANDINS / "app").rglob("*.kt")) + [ROOT / "pc/src/standins/kotlin/app/absentmotion" / p for p in listed]:
+    for path in list((STANDINS / "app").rglob("*.kt")) + [ROOT / "pc/src/standins/kotlin/app/automotion" / p for p in listed]:
         if not path.exists():
             continue
         text = path.read_text()
@@ -127,7 +127,7 @@ def settled(text):
         at = m.end()
     if not out:
         return text
-    return re.sub(r"^(package [\w.]+)$", r"\1\n\nimport app.absentmotion.ios.fromSwift", "".join(out) + text[at:], count=1, flags=re.M)
+    return re.sub(r"^(package [\w.]+)$", r"\1\n\nimport app.automotion.ios.fromSwift", "".join(out) + text[at:], count=1, flags=re.M)
 
 
 def unsettled():
@@ -145,7 +145,7 @@ def main():
     standins = known()
     files, gone = {}, set()
     for path in sorted(SHARED.rglob("*.kt")):
-        relative = path.relative_to(SHARED / "app/absentmotion").as_posix()
+        relative = path.relative_to(SHARED / "app/automotion").as_posix()
         if relative not in WANTED and any(relative.startswith(s) for s in SKIP):
             continue
         head, parts = declarations(path.read_text())
@@ -198,7 +198,7 @@ def main():
                 continue
             if m and SCREEN.match(m.group(1) + "." + m.group(2)) and f"{m.group(1)}.{m.group(2)}" not in standins:
                 continue
-            if m and m.group(1) in living and (m.group(1).startswith("app.absentmotion.ui") or m.group(2) == "text") and m.group(2) not in living[m.group(1)]:
+            if m and m.group(1) in living and (m.group(1).startswith("app.automotion.ui") or m.group(2) == "text") and m.group(2) not in living[m.group(1)]:
                 continue
             lines.append(line)
         target = into / path.relative_to(SHARED)
@@ -213,7 +213,7 @@ def main():
             print("  dropped", *row)
         for path, parts in kept.items():
             if "/ui/" in path.as_posix() and parts:
-                print(path.relative_to(SHARED / "app/absentmotion/ui").as_posix(), " ".join(m.group(1) for p in parts if (m := NAME.search(p))))
+                print(path.relative_to(SHARED / "app/automotion/ui").as_posix(), " ".join(m.group(1) for p in parts if (m := NAME.search(p))))
     print(f"{count} lines of logic")
 
 

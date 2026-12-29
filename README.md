@@ -1,31 +1,31 @@
 <p align="center">
-  <img src="docs/logo.png" alt="AbsentMotion" width="128" height="128">
+  <img src="docs/logo.png" alt="AutoMotion" width="128" height="128">
 </p>
 
-# AbsentMotion
+# AutoMotion
 
 <p align="center">
-  <a href="https://github.com/Comett1225/AbsentMotion/releases/latest"><img alt="Latest version" src="https://img.shields.io/github/v/release/Comett1225/AbsentMotion?label=latest%20version&style=for-the-badge&color=f07850"></a>
-  <a href="https://github.com/Comett1225/AbsentMotion/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/Comett1225/AbsentMotion/total?label=downloads&style=for-the-badge&color=2b2b33"></a>
+  <a href="https://youtube.com/@auto_motion_official?si=zk_yanfIzAtL2CGQ"><img alt="Latest version" src="https://img.shields.io/github/v/release/Comett1225/AutoMotion?label=latest%20version&style=for-the-badge&color=f07850"></a>
+  <a href="https://youtube.com/@auto_motion_official?si=zk_yanfIzAtL2CGQ"><img alt="Downloads" src="https://img.shields.io/github/downloads/Comett1225/AutoMotion/total?label=downloads&style=for-the-badge&color=2b2b33"></a>
   <a href="LICENSE"><img alt="Licence: Apache-2.0" src="https://img.shields.io/badge/licence-Apache--2.0-2b2b33?style=for-the-badge"></a>
   <a href="#requirements"><img alt="Android 8 and newer" src="https://img.shields.io/badge/Android-8%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white"></a>
 </p>
 <p align="center">
-  <a href="https://absentmotion.com/"><img alt="Download for your phone" src="https://img.shields.io/badge/Download-for%20your%20phone-f07850?style=for-the-badge"></a>
-  <a href="https://absentmotion.com/roadmap.html"><img alt="Roadmap" src="https://img.shields.io/badge/Roadmap-what%27s%20next-7b61ff?style=for-the-badge"></a>
-  <a href="https://absentmotion.com/guide.html"><img alt="Guide and docs" src="https://img.shields.io/badge/Guide-and%20docs-2b2b33?style=for-the-badge"></a>
+  <a href="https://t.me/+6QBJTx7RWlQ4ZGI9"><img alt="Download for your phone" src="https://img.shields.io/badge/Download-for%20your%20phone-f07850?style=for-the-badge"></a>
+  <a href="https://t.me/+6QBJTx7RWlQ4ZGI9"><img alt="Roadmap" src="https://img.shields.io/badge/Roadmap-what%27s%20next-7b61ff?style=for-the-badge"></a>
+  <a href="https://t.me/+6QBJTx7RWlQ4ZGI9"><img alt="Guide and docs" src="https://img.shields.io/badge/Guide-and%20docs-2b2b33?style=for-the-badge"></a>
   <a href="https://forms.gle/6bY8KBPMKc2iUypV6"><img alt="Report a bug" src="https://img.shields.io/badge/Report-a%20bug-2b2b33?style=for-the-badge"></a>
   <a href="https://forms.gle/5ZohVpB2eBPvzhu4A"><img alt="Suggest a feature" src="https://img.shields.io/badge/Suggest-a%20feature-2b2b33?style=for-the-badge"></a>
-  <a href="https://absentmotion.com/effects/index.html"><img alt="All effects" src="https://img.shields.io/badge/All-effects-2b2b33?style=for-the-badge"></a>
-  <a href="https://github.com/Comett1225/AbsentMotion/releases"><img alt="All versions" src="https://img.shields.io/badge/All-versions-2b2b33?style=for-the-badge"></a>
+  <a href="https://t.me/+6QBJTx7RWlQ4ZGI9"><img alt="All effects" src="https://img.shields.io/badge/All-effects-2b2b33?style=for-the-badge"></a>
+  <a href="https://youtube.com/@auto_motion_official?si=zk_yanfIzAtL2CGQ"><img alt="All versions" src="https://img.shields.io/badge/All-versions-2b2b33?style=for-the-badge"></a>
 </p>
 <p align="center">
-  <a href="https://discord.gg/xXEHj8Sx8X"><img alt="Join the Discord" src="https://img.shields.io/badge/Discord-Join%20the%20AbsentMotion%20community-5865F2?style=for-the-badge&logo=discord&logoColor=white"></a>
+  <a href="https://t.me/+6QBJTx7RWlQ4ZGI9"><img alt="Join the Discord" src="https://img.shields.io/badge/Discord-Join%20the%20AutoMotion%20community-5865F2?style=for-the-badge&logo=discord&logoColor=white"></a>
   <br>
   <sub>Found a bug or have an idea? Come tell us on Discord.</sub>
 </p>
 
-AbsentMotion is a free, open-source alternative to CapCut and Alight Motion: a motion graphics, animation and video
+AutoMotion is a free, open-source alternative to CapCut and Alight Motion: a motion graphics, animation and video
 editor for Android phones, tablets and Chromebooks, iPhone and iPad, and Mac, Windows and Linux computers. Everything runs on your device and it works without
 an internet connection. There is no subscription, no account and no advertising, and your projects never leave your device.
 
@@ -55,7 +55,7 @@ Any value (position, size, rotation, 3D tilt, skew, opacity, colour, shape and e
 <details>
 <summary><strong>More than 260 effects</strong></summary>
 
-Colour, blur, distort, stylize, noise, keying, Move (Auto-Shake, Oscillate, Swing, Spin, Random Displacement, Random Jitter, Pulse, Echo, Offset, Move Along Path, true motion blur, Parenting Helper, Scale Assist), Repeat (linear, radial, grid, along a path, scatter, with a delay and random variation per copy), 3D objects (cube, sphere, torus, prisms, raster extrude and more), Text (typewriter reveal, per-letter transforms, shaking letters, talking blips, font weight, scramble, count up, timecode), ASCII art, Copy Background (an adjustment layer), VHS, Datamosh, Glass, Displacement Map, **2D Bones** (bend a picture like a puppet), **Audio React** and **Audio Spectrum** (effects that follow the sound) and many more, with animated previews, presets and a "New" category. More effects come in packs from **More Effects** and the **Community**, made by creators and signed by AbsentMotion. [Check out all the effects](https://absentmotion.com/effects/index.html).
+Colour, blur, distort, stylize, noise, keying, Move (Auto-Shake, Oscillate, Swing, Spin, Random Displacement, Random Jitter, Pulse, Echo, Offset, Move Along Path, true motion blur, Parenting Helper, Scale Assist), Repeat (linear, radial, grid, along a path, scatter, with a delay and random variation per copy), 3D objects (cube, sphere, torus, prisms, raster extrude and more), Text (typewriter reveal, per-letter transforms, shaking letters, talking blips, font weight, scramble, count up, timecode), ASCII art, Copy Background (an adjustment layer), VHS, Datamosh, Glass, Displacement Map, **2D Bones** (bend a picture like a puppet), **Audio React** and **Audio Spectrum** (effects that follow the sound) and many more, with animated previews, presets and a "New" category. More effects come in packs from **More Effects** and the **Community**, made by creators and signed by AutoMotion. [Check out all the effects](https://t.me/+6QBJTx7RWlQ4ZGI9).
 
 </details>
 
@@ -155,7 +155,7 @@ English, English (UK), Indonesian, Hindi, Portuguese (Brazil), Portuguese (Portu
 
 ## Offline use
 
-AbsentMotion works fully offline and nothing in it depends on the internet. It only goes online for optional things you choose: the font library (you can also add your own fonts), downloading the models of the AI tools (background removal, captions and others), checking for updates, and the Video Downloader. **Edit from phone** only uses your own Wi-Fi.
+AutoMotion works fully offline and nothing in it depends on the internet. It only goes online for optional things you choose: the font library (you can also add your own fonts), downloading the models of the AI tools (background removal, captions and others), checking for updates, and the Video Downloader. **Edit from phone** only uses your own Wi-Fi.
 
 ## Requirements
 
@@ -171,29 +171,29 @@ The desktop version runs on Macs with Apple silicon (`-macos-arm64.dmg`) or an I
 
 ## Install on a Mac
 
-Download `AbsentMotion-*-macos-arm64.dmg` for a Mac with Apple silicon (M1 or newer) or `AbsentMotion-*-macos-x64.dmg` for
-a Mac with an Intel chip, open it and drag AbsentMotion into Applications.
+Download `AutoMotion-*-macos-arm64.dmg` for a Mac with Apple silicon (M1 or newer) or `AutoMotion-*-macos-x64.dmg` for
+a Mac with an Intel chip, open it and drag AutoMotion into Applications.
 
 The app is not notarised by Apple, so the first time macOS says it cannot check it. Click **Done**, open **System
-Settings** > **Privacy & Security**, scroll down to the message about AbsentMotion, click **Open Anyway** and confirm.
+Settings** > **Privacy & Security**, scroll down to the message about AutoMotion, click **Open Anyway** and confirm.
 Or, after moving the app into Applications, run this once in Terminal instead of going through Settings:
 
 ```sh
-sudo xattr -dr com.apple.quarantine "/Applications/AbsentMotion.app"
+sudo xattr -dr com.apple.quarantine "/Applications/AutoMotion.app"
 ```
 
 After that it starts like any other app. Updates are offered inside the app: **Settings** > **Updates** > **Download update** > **Install and restart** replaces the app in place and opens it again (the app has to sit in a folder you can write to, such as Applications; otherwise the disk image opens as before).
 
 ## Install on Windows
 
-Download `AbsentMotion-*-windows-x64-setup.exe` and open it. If your browser says the file isn't commonly downloaded, choose to
-keep it. It installs for your user only, without administrator rights, and adds AbsentMotion to the Start menu and the
+Download `AutoMotion-*-windows-x64-setup.exe` and open it. If your browser says the file isn't commonly downloaded, choose to
+keep it. It installs for your user only, without administrator rights, and adds AutoMotion to the Start menu and the
 desktop. The installer is not signed, so Windows may say it protected your PC: click **More info**, then **Run anyway**. The first start after installing can take a little longer while Windows checks
 the new files. Remove it in **Settings** > **Apps**; your projects stay. Updates are offered inside the app: **Settings** > **Updates** > **Download update** > **Install and restart** saves your project, installs the new version for your user and opens it again.
 
 ## Install on iPhone and iPad
 
-Download `AbsentMotion-*-ios.ipa` on an iPhone or iPad with iOS or iPadOS 17 or newer. It is the same app, and an
+Download `AutoMotion-*-ios.ipa` on an iPhone or iPad with iOS or iPadOS 17 or newer. It is the same app, and an
 iPad with a keyboard or mouse shows the layout of the computers. The file is not from the App Store,
 so install it with a sideloading app such as AltStore, SideStore, Sideloadly or Feather.
 
@@ -204,29 +204,29 @@ Linux Mint 21, Fedora 36 or newer, and current Arch, Manjaro, EndeavourOS and op
 
 **AppImage** (any distribution, nothing to install):
 
-    chmod +x AbsentMotion-*-linux-x86_64.AppImage
-    ./AbsentMotion-*-linux-x86_64.AppImage
+    chmod +x AutoMotion-*-linux-x86_64.AppImage
+    ./AutoMotion-*-linux-x86_64.AppImage
 
 AppImages need FUSE 2. On Ubuntu 22.04 and Debian install it with `sudo apt install libfuse2` (Ubuntu 24.04 and later:
-`libfuse2t64`). Without FUSE, start it with `./AbsentMotion-*.AppImage --appimage-extract-and-run`.
+`libfuse2t64`). Without FUSE, start it with `./AutoMotion-*.AppImage --appimage-extract-and-run`.
 
 **`.deb`** (Ubuntu, Debian, Linux Mint, Pop!_OS, Zorin OS):
 
-    sudo apt install ./AbsentMotion-*-linux-x86_64.deb
+    sudo apt install ./AutoMotion-*-linux-x86_64.deb
 
-It adds AbsentMotion to the app menu. Remove it with `sudo apt remove absentmotion`. The app updates itself from **Settings** > **Updates** > **Install and restart**; the system asks for your password once.
+It adds AutoMotion to the app menu. Remove it with `sudo apt remove absentmotion`. The app updates itself from **Settings** > **Updates** > **Install and restart**; the system asks for your password once.
 
 **`.tar.gz`** (Arch, Manjaro, EndeavourOS, Fedora, openSUSE and any other distribution). It installs for your user only,
 without root:
 
-    tar -xzf AbsentMotion-*-linux-x86_64.tar.gz
-    ./AbsentMotion/install.sh
+    tar -xzf AutoMotion-*-linux-x86_64.tar.gz
+    ./AutoMotion/install.sh
 
 This copies the app to `~/.local/opt/absentmotion` and adds a menu entry, the icon, the `.absproj` file type and the
 command `absentmotion` (in `~/.local/bin`). Remove it with `~/.local/opt/absentmotion/install.sh --uninstall`; your projects
 stay. The app updates itself from **Settings** > **Updates** > **Install and restart**; or unpack the new version and run its `install.sh` again. An AppImage also replaces itself in place when its folder is writable.
 
-Almost every desktop already has the libraries AbsentMotion needs. If it does not start, install them:
+Almost every desktop already has the libraries AutoMotion needs. If it does not start, install them:
 
 - Arch, Manjaro, EndeavourOS: `sudo pacman -S --needed alsa-lib fontconfig freetype2 libglvnd libx11 libxext libxi libxrender libxtst zlib`
 - Fedora: `sudo dnf install alsa-lib fontconfig freetype libglvnd-glx libX11 libXext libXi libXrender libXtst zlib`
@@ -234,20 +234,20 @@ Almost every desktop already has the libraries AbsentMotion needs. If it does no
 - Debian, Ubuntu, Mint: `sudo apt install libasound2 libfontconfig1 libfreetype6 libgl1 libx11-6 libxext6 libxi6 libxrender1 libxtst6 zlib1g` (on Ubuntu 24.04 and later and Mint 22, write `libasound2t64` instead of `libasound2`)
 
 Optional, for speed: a Vulkan driver for your graphics card (Mesa's, or NVIDIA's own driver) makes previews and exports
-faster; without one AbsentMotion draws on the processor. A VA-API driver (Intel: `intel-media-driver`, AMD: Mesa's VA-API
+faster; without one AutoMotion draws on the processor. A VA-API driver (Intel: `intel-media-driver`, AMD: Mesa's VA-API
 driver) lets it decode and export video on the graphics card. Sound plays through ALSA, PulseAudio or PipeWire.
 
 On another chip or an older system, build it from source ([`docs/BUILD.md`](docs/BUILD.md), section 9).
 
 **If something goes wrong**
 
-- *The window is blank or grey on Wayland.* AbsentMotion runs through XWayland, which GNOME, KDE Plasma and most Wayland
+- *The window is blank or grey on Wayland.* AutoMotion runs through XWayland, which GNOME, KDE Plasma and most Wayland
   desktops start by themselves; install `xwayland` if yours does not. On tiling window managers (sway, Hyprland, i3) the
   menu entry and the `absentmotion` command already set `_JAVA_AWT_WM_NONREPARENTING=1`; set it yourself if you start
-  `bin/AbsentMotion` directly.
-- *Everything is too small or too big.* AbsentMotion follows `GDK_SCALE` and your desktop's `Xft.dpi` font setting. To pick
+  `bin/AutoMotion` directly.
+- *Everything is too small or too big.* AutoMotion follows `GDK_SCALE` and your desktop's `Xft.dpi` font setting. To pick
   a size yourself: `JAVA_TOOL_OPTIONS=-Dsun.java2d.uiScale=1.5 absentmotion`.
-- *Previews are slow, or AbsentMotion says the graphics card could not be used.* Install or update the Vulkan driver
+- *Previews are slow, or AutoMotion says the graphics card could not be used.* Install or update the Vulkan driver
   (`vulkaninfo --summary` shows whether one works). If the graphics driver crashes the app, start it with
   `AM_SOFTWARE_RENDER=1 absentmotion` to draw on the processor.
 - *Exports say they use the software encoder.* Install the VA-API driver; `vainfo` should list `VAEntrypointEncSlice`. With
@@ -258,20 +258,20 @@ On another chip or an older system, build it from source ([`docs/BUILD.md`](docs
 
 ## Roadmap
 
-[Go here for the full roadmap.](https://absentmotion.com/roadmap.html)
+[Go here for the full roadmap.](https://t.me/+6QBJTx7RWlQ4ZGI9)
 
 - **Later:** more physics effects, a pre-render that updates itself after changes, and a documented Tools API.
 
-## Updates to AbsentMotion
+## Updates to AutoMotion
 
 There will be weekly updates at minimum, whether it's bug patches, improvement to the engine or new features.
 
 ## Limits / Problems
 
-AbsentMotion is a young project. Please know these before you rely on it:
+AutoMotion is a young project. Please know these before you rely on it:
 
 - **Some Alight Motion effects are still missing.** - Please if you're able to, make sure to make an issue for anything that isn't implemented correctly or is broken. If you can't or don't want to use GitHub issues, use the [bug report form](https://forms.gle/6bY8KBPMKc2iUypV6) instead.
-- **It's a new project, so it needs lots of feedback.** Tell us what breaks, what is confusing and what is missing: [GitHub issues](https://github.com/Comett1225/AbsentMotion/issues), the [bug report form](https://forms.gle/6bY8KBPMKc2iUypV6) or the [feature request form](https://forms.gle/5ZohVpB2eBPvzhu4A). Check the [roadmap](https://absentmotion.com/roadmap.html) before suggesting something, it might already be planned.
+- **It's a new project, so it needs lots of feedback.** Tell us what breaks, what is confusing and what is missing: [GitHub issues](https://youtube.com/@auto_motion_official?si=zk_yanfIzAtL2CGQ), the [bug report form](https://forms.gle/6bY8KBPMKc2iUypV6) or the [feature request form](https://forms.gle/5ZohVpB2eBPvzhu4A). Check the [roadmap](https://t.me/+6QBJTx7RWlQ4ZGI9) before suggesting something, it might already be planned.
 
 ## Why?
 
@@ -281,7 +281,7 @@ Everything in this app is completely free, you will pay for NOTHING. You will ha
 
 ## File compatibility
 
-AbsentMotion can open scene XML files and `.amproj` packages exported from Alight Motion, and it exports scene XML in the same format. Effects that AbsentMotion does not include are kept in the file and are not drawn. AbsentMotion saves its own packages as `.absproj`. It also imports Adobe Animate `.fla` files from Flash CS5 and later. AbsentMotion is an independent project. It is not affiliated with, endorsed by or sponsored by Adobe, Alight Creative, Alight Motion, ByteDance or CapCut. Adobe Animate, Alight Motion and CapCut are trademarks of their owners. [Alight Motion compatibility](docs/ALIGHT_COMPATIBILITY.md) lists every Alight effect and how it comes across.
+AutoMotion can open scene XML files and `.amproj` packages exported from Alight Motion, and it exports scene XML in the same format. Effects that AutoMotion does not include are kept in the file and are not drawn. AutoMotion saves its own packages as `.absproj`. It also imports Adobe Animate `.fla` files from Flash CS5 and later. AutoMotion is an independent project. It is not affiliated with, endorsed by or sponsored by Adobe, Alight Creative, Alight Motion, ByteDance or CapCut. Adobe Animate, Alight Motion and CapCut are trademarks of their owners. [Alight Motion compatibility](docs/ALIGHT_COMPATIBILITY.md) lists every Alight effect and how it comes across.
 
 ## Building
 
@@ -299,14 +299,14 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
   project's certificate.
 - **What is signed:** the Windows files built from this repository by its
   [GitHub Actions workflow](.github/workflows/windows.yml): the app launcher
-  `AbsentMotion.exe`, the engine `amdesktop.dll`, the updater `AbsentMotionSetup.exe` and the setup program
+  `AutoMotion.exe`, the engine `amdesktop.dll`, the updater `AutoMotionSetup.exe` and the setup program
   (`-windows-x64-setup.exe`). Files made by other projects that ship inside the app are not signed with this certificate:
   the Java runtime's files are signed by JetBrains and Microsoft, and Skiko's `skiko-windows-x64.dll` (JetBrains) comes
   unsigned from its project.
-- **Committers and reviewers:** the [repository](https://github.com/Comett1225/AbsentMotion) owner. Changes from anyone else
+- **Committers and reviewers:** the [repository](https://youtube.com/@auto_motion_official?si=zk_yanfIzAtL2CGQ) owner. Changes from anyone else
   come as pull requests and are reviewed by the owner before they are merged.
 - **Approvers:** the repository owner approves every release signing request by hand.
-- **Privacy:** see the [privacy policy](PRIVACY.md) and the [code signing page](https://absentmotion.com/code-signing.html).
+- **Privacy:** see the [privacy policy](PRIVACY.md) and the [code signing page](https://t.me/+6QBJTx7RWlQ4ZGI9).
 
 ## Contributing and security
 
@@ -315,26 +315,26 @@ Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a pull request. To repo
 
 ## Credits
 
-Thanks to [TrueMotion](https://github.com/Mushroom65/TrueMotion) by Mushroom65, a project based on AbsentMotion, for feature
+Thanks to [TrueMotion](https://github.com/Mushroom65/TrueMotion) by Mushroom65, a project based on AutoMotion, for feature
 ideas, including the Particles effect.
 
-Thanks to [Absent Motion Pro](https://github.com/duplexspy/AbsentMotion-pro) by duplexspy, a project based on AbsentMotion,
+Thanks to [Absent Motion Pro](https://github.com/duplexspy/AutoMotion-pro) by duplexspy, a project based on AutoMotion,
 for suggesting online font search.
 
-Thanks to [AbsentMotion](https://github.com/skybord32222/AbsentMotion) by skybord32222, a project based on AbsentMotion, for the
+Thanks to [AutoMotion](https://github.com/skybord32222/AutoMotion) by skybord32222, a project based on AutoMotion, for the
 physics code that Text Physics is built on.
 
-Thanks to [dexkaua](https://github.com/dexkaua/AbsentMotionteste/tree/codex/font-library-desktop) for the desktop font library
-work that informed the font import fixes, and for the [selective Paste Style](https://github.com/dexkaua/AbsentMotion/tree/codex/selective-paste-style)
+Thanks to [dexkaua](https://github.com/dexkaua/AutoMotionteste/tree/codex/font-library-desktop) for the desktop font library
+work that informed the font import fixes, and for the [selective Paste Style](https://github.com/dexkaua/AutoMotion/tree/codex/selective-paste-style)
 work that Paste Style options are based on.
 
 Thanks to [krutkrutaya](https://github.com/krutkrutaya), [sanzydev](https://github.com/sanzydev), [Hada45](https://github.com/Hada45)
 and [Mandrusian](https://github.com/Mandrusian) for the features and fixes they contributed, listed in each release's notes.
 
-Thanks to [Schnitt](https://github.com/fleurdeur/Schnitt), a project based on AbsentMotion, for the ideas behind markers from MIDI files and the swinging bones in
+Thanks to [Schnitt](https://github.com/fleurdeur/Schnitt), a project based on AutoMotion, for the ideas behind markers from MIDI files and the swinging bones in
 2D Bones. The code here was written separately.
 
-Thanks to platinumcm ([discord.gg/devizon](https://discord.gg/devizon)) for the preview cache and editing speed-ups they measured
+Thanks to platinumcm ([discord.gg/devizon](https://t.me/+6QBJTx7RWlQ4ZGI9)) for the preview cache and editing speed-ups they measured
 and shared, and for the ideas behind the sharp paused frame, the Smart Edge mask brush and the proxy storage limit.
 
 Many of the effect pictures use drawings from [Pepper&Carrot](https://www.peppercarrot.com) by David Revoy (CC BY 4.0) and CC0
@@ -344,9 +344,9 @@ photographs. The voice and music splitter uses [Spleeter](https://github.com/dee
 
 ## Licence
 
-AbsentMotion 5.5 and later is released under the [Apache License 2.0](LICENSE). You may use, change and share it, also in
-closed-source apps, as long as you keep [`NOTICE`](NOTICE) and show its credit, "Based on AbsentMotion by the AbsentMotion
-authors, https://github.com/Comett1225/AbsentMotion", where your app lists licences or credits. Versions 5.0 to 5.4.6 were
+AutoMotion 5.5 and later is released under the [Apache License 2.0](LICENSE). You may use, change and share it, also in
+closed-source apps, as long as you keep [`NOTICE`](NOTICE) and show its credit, "Based on AutoMotion by the AutoMotion
+authors, https://youtube.com/@auto_motion_official?si=zk_yanfIzAtL2CGQ", where your app lists licences or credits. Versions 5.0 to 5.4.6 were
 released under the GNU General Public License v3.0 (GPL-3.0) and stay under it; 4.x and earlier were released under the
 Apache License 2.0. Some media decoders in FFamp are based on FFmpeg and stay under the LGPL (listed in FFamp's
 `LGPL_FILES.md`). See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for the third-party software it uses (Skia,

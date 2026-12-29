@@ -1,5 +1,5 @@
 package org.dyn4j.dynamics
 
-typealias Body = app.absentmotion.physics.rigid.Body
-typealias BodyFixture = app.absentmotion.physics.rigid.BodyFixture
-typealias ContinuousDetectionMode = app.absentmotion.physics.rigid.ContinuousDetectionMode
+typealias Body = app.automotion.physics.rigid.Body
+typealias BodyFixture = app.automotion.physics.rigid.BodyFixture
+typealias ContinuousDetectionMode = app.automotion.physics.rigid.ContinuousDetectionMode

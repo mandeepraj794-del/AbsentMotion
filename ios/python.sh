@@ -31,7 +31,7 @@ framework() {
 <dict>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
     <key>CFBundleExecutable</key><string>$1</string>
-    <key>CFBundleIdentifier</key><string>app.absentmotion.python.$(echo "$1" | tr _ -)</string>
+    <key>CFBundleIdentifier</key><string>app.automotion.python.$(echo "$1" | tr _ -)</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>$1</string>
     <key>CFBundlePackageType</key><string>FMWK</string>

@@ -11,12 +11,12 @@ case "${1:-}" in
     *.tar.gz) TARBALL="$1"; shift ;;
 esac
 if [ -z "$TARBALL" ]; then
-    for candidate in "$ROOT"/pc/build/linux-release/AbsentMotion-*-linux-"$ARCH".tar.gz; do
+    for candidate in "$ROOT"/pc/build/linux-release/AutoMotion-*-linux-"$ARCH".tar.gz; do
         if [ -f "$candidate" ]; then TARBALL="$candidate"; fi
     done
 fi
 if [ ! -f "$TARBALL" ]; then
-    echo "usage: linux/distro_check.sh [AbsentMotion-<version>-linux-<arch>.tar.gz] [distro ...]" >&2
+    echo "usage: linux/distro_check.sh [AutoMotion-<version>-linux-<arch>.tar.gz] [distro ...]" >&2
     echo "distros: ubuntu-22.04 ubuntu-24.04 debian-12 mint-22 fedora arch opensuse" >&2
     exit 2
 fi
@@ -49,7 +49,7 @@ esac
 step "unpack and install.sh"
 mkdir -p /tmp/unpack
 tar -xzf /am.tar.gz -C /tmp/unpack
-/tmp/unpack/AbsentMotion/install.sh
+/tmp/unpack/AutoMotion/install.sh
 APP="$HOME/.local/bin/absentmotion"
 test -x "$APP"
 test -f "${XDG_DATA_HOME:-$HOME/.local/share}/applications/absentmotion.desktop"
@@ -75,7 +75,7 @@ done
 DISPLAY=:99 timeout 300 "$APP" --warmup
 kill "$XVFB" 2>/dev/null || true
 step "uninstall"
-/tmp/unpack/AbsentMotion/install.sh --uninstall
+/tmp/unpack/AutoMotion/install.sh --uninstall
 test ! -e "$HOME/.local/opt/absentmotion"
 test ! -e "$APP"
 printf '%s\n' "ALL STEPS PASSED"

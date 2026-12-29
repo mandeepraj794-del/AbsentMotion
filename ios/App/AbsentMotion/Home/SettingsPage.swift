@@ -202,7 +202,7 @@ struct MainAppCard: View {
             HStack(spacing: 14) {
                 AppLogo(size: 56)
                 VStack(alignment: .leading, spacing: 0) {
-                    label("AbsentMotion", 19, Am.HomeInk, .semibold)
+                    label("AutoMotion", 19, Am.HomeInk, .semibold)
                     if !version.isEmpty { label(tr(R.about_version, isolated(version, direction)), 14, Am.HomeDim) }
                 }
                 .wide(.leading)

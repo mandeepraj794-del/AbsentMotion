@@ -2,7 +2,7 @@
 
 package javax.crypto
 
-import app.absentmotion.ios.copied
+import app.automotion.ios.copied
 import java.security.GeneralSecurityException
 import javax.crypto.spec.SecretKeySpec
 import kotlinx.cinterop.addressOf
@@ -84,7 +84,7 @@ class Cipher private constructor(val algorithm: String) {
     fun doFinal(input: ByteArray, offset: Int, length: Int): ByteArray {
         val secret = key ?: throw IllegalStateException("Cipher not initialized")
         key = null
-        val native = app.absentmotion.ios.IosHost.native ?: throw GeneralSecurityException("no encryption available")
+        val native = app.automotion.ios.IosHost.native ?: throw GeneralSecurityException("no encryption available")
         val body = if (offset == 0 && length == input.size) input else input.copyOfRange(offset, offset + length)
         val made = kotlinx.cinterop.autoreleasepool { native.aesGcm(mode == ENCRYPT_MODE, secret.data(), nonce.data(), extra.toByteArray().data(), body.data())?.let { it.bytes?.copied(it.length.toInt()) ?: ByteArray(0) } }
         return made ?: throw AEADBadTagException("Tag mismatch")

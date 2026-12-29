@@ -12,7 +12,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 fun <I, O> rememberLauncherForActivityResult(contract: ActivityResultContract<I, O>, onResult: (O) -> Unit): ActivityResultLauncher<I> {
     val latest by rememberUpdatedState(onResult)
     val shown by rememberUpdatedState(contract)
-    return remember { ActivityResultLauncher { input -> shown.launch(input) { result -> app.absentmotion.ios.Main.post { latest(result) } } } }
+    return remember { ActivityResultLauncher { input -> shown.launch(input) { result -> app.automotion.ios.Main.post { latest(result) } } } }
 }
 
 class DeskActivity { fun shouldShowRequestPermissionRationale(permission: String) = false; fun recreate() {}; fun finish() {} }

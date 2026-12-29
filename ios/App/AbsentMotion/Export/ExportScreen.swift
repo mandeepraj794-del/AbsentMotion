@@ -665,7 +665,7 @@ private struct BundlePage: View {
             if !share {
                 Field(tr(R.project_bundle)) {
                     Options([false, true].map { on in ExportOption(label: tr(on ? R.bundle_community : R.project_bundle), on: (details != nil) == on, enabled: true, risky: false) { host.community(on: on) } })
-                    Hint(tr(details == nil ? R.one_absproj_package_with_the_project : R.bundle_community_note).replacingOccurrences(of: "Documents/AbsentMotion", with: "AbsentMotion/Exports"))
+                    Hint(tr(details == nil ? R.one_absproj_package_with_the_project : R.bundle_community_note).replacingOccurrences(of: "Documents/AutoMotion", with: "AutoMotion/Exports"))
                 }
             }
             if let details { CommunityFields(host: host, x: x, details: details) }

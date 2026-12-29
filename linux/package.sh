@@ -14,8 +14,8 @@ OUT="$ROOT/pc/build/linux-release"
 WORK="$ROOT/pc/build/linux-package"
 rm -rf "$WORK"
 mkdir -p "$OUT" "$WORK"
-APP="$WORK/AbsentMotion"
-cp -a "$BINARIES/app/AbsentMotion" "$APP"
+APP="$WORK/AutoMotion"
+cp -a "$BINARIES/app/AutoMotion" "$APP"
 install -m 755 "$ROOT/linux/start.sh" "$APP/bin/absentmotion.sh"
 
 DEB="$(ls "$BINARIES"/deb/*.deb)"
@@ -29,17 +29,17 @@ sed -i -e "/^xdg-desktop-menu install /a [ -e $MENU ] || { install -D -m 644 /op
 sed -i -e "/^xdg-desktop-menu uninstall /a rm -f $MENU" "$WORK/deb/DEBIAN/prerm"
 sed -i -e 's|^Exec=.*|Exec=/opt/absentmotion/bin/absentmotion.sh %F|' -e 's|^MimeType=.*|MimeType=application/x-absentmotion-project;\nStartupWMClass=app-absentmotion-pc-MainKt|' "$WORK"/deb/opt/absentmotion/lib/*.desktop
 sed -i -e '/<mime-type type="text\/xml">/,/<\/mime-type>/d' "$WORK"/deb/opt/absentmotion/lib/*-MimeInfo.xml
-dpkg-deb --root-owner-group -Zxz -b "$WORK/deb" "$OUT/AbsentMotion-$VERSION-linux-$ARCH.deb"
+dpkg-deb --root-owner-group -Zxz -b "$WORK/deb" "$OUT/AutoMotion-$VERSION-linux-$ARCH.deb"
 
-APPDIR="$WORK/AbsentMotion.AppDir"
+APPDIR="$WORK/AutoMotion.AppDir"
 cp -a "$APP" "$APPDIR"
 printf '#!/bin/sh\nHERE="$(dirname "$(readlink -f "$0")")"\nexec "$HERE/bin/absentmotion.sh" "$@"\n' > "$APPDIR/AppRun"
 chmod 755 "$APPDIR/AppRun"
-printf '[Desktop Entry]\nType=Application\nName=AbsentMotion\nComment=Video and motion graphics editor\nExec=AbsentMotion %%F\nIcon=absentmotion\nCategories=AudioVideo;Video;\nMimeType=application/x-absentmotion-project;\nStartupWMClass=app-absentmotion-pc-MainKt\nTerminal=false\n' > "$APPDIR/absentmotion.desktop"
-cp "$ROOT/linux/AbsentMotion.png" "$APPDIR/absentmotion.png"
-cp "$ROOT/linux/AbsentMotion.png" "$APPDIR/.DirIcon"
-ARCH="$APPIMAGE_ARCH" appimagetool --no-appstream --runtime-file "${APPIMAGE_RUNTIME:?set APPIMAGE_RUNTIME to the AppImage type 2 runtime}" "$APPDIR" "$OUT/AbsentMotion-$VERSION-linux-$ARCH.AppImage"
+printf '[Desktop Entry]\nType=Application\nName=AutoMotion\nComment=Video and motion graphics editor\nExec=AutoMotion %%F\nIcon=absentmotion\nCategories=AudioVideo;Video;\nMimeType=application/x-absentmotion-project;\nStartupWMClass=app-absentmotion-pc-MainKt\nTerminal=false\n' > "$APPDIR/absentmotion.desktop"
+cp "$ROOT/linux/AutoMotion.png" "$APPDIR/absentmotion.png"
+cp "$ROOT/linux/AutoMotion.png" "$APPDIR/.DirIcon"
+ARCH="$APPIMAGE_ARCH" appimagetool --no-appstream --runtime-file "${APPIMAGE_RUNTIME:?set APPIMAGE_RUNTIME to the AppImage type 2 runtime}" "$APPDIR" "$OUT/AutoMotion-$VERSION-linux-$ARCH.AppImage"
 install -m 755 "$ROOT/linux/install.sh" "$APP/install.sh"
-tar -C "$WORK" --owner=0 --group=0 --numeric-owner -czf "$OUT/AbsentMotion-$VERSION-linux-$ARCH.tar.gz" AbsentMotion
+tar -C "$WORK" --owner=0 --group=0 --numeric-owner -czf "$OUT/AutoMotion-$VERSION-linux-$ARCH.tar.gz" AutoMotion
 rm -rf "$WORK"
-cd "$OUT" && sha256sum "AbsentMotion-$VERSION-linux-$ARCH.deb" "AbsentMotion-$VERSION-linux-$ARCH.AppImage" "AbsentMotion-$VERSION-linux-$ARCH.tar.gz"
+cd "$OUT" && sha256sum "AutoMotion-$VERSION-linux-$ARCH.deb" "AutoMotion-$VERSION-linux-$ARCH.AppImage" "AutoMotion-$VERSION-linux-$ARCH.tar.gz"

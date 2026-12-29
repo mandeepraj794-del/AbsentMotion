@@ -5,10 +5,10 @@ import UIKit
 
 @main
 enum Launch {
-    static func main() { Reads.shared.run(cell: { Cell() }, main: { AbsentMotionApp.main() }) }
+    static func main() { Reads.shared.run(cell: { Cell() }, main: { AutoMotionApp.main() }) }
 }
 
-struct AbsentMotionApp: App {
+struct AutoMotionApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     private let state: IosAppState
 
@@ -61,7 +61,7 @@ enum Opened {
     static func take(_ url: URL) {
         DispatchQueue.global().async {
             let inbox = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("AbsentMotion/opened/\(UUID().uuidString)")
+                .appendingPathComponent("AutoMotion/opened/\(UUID().uuidString)")
             try? FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }

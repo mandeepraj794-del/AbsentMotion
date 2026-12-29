@@ -8,7 +8,7 @@
 	<true/>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
-		<string>app.absentmotion.ios.export.*</string>
+		<string>app.automotion.ios.export.*</string>
 	</array>
 	<key>UIBackgroundModes</key>
 	<array>
@@ -48,15 +48,15 @@
 	<array>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>AbsentMotion project</string>
+			<string>AutoMotion project</string>
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>LSHandlerRank</key>
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>app.absentmotion.project</string>
-				<string>app.absentmotion.effects</string>
+				<string>app.automotion.project</string>
+				<string>app.automotion.effects</string>
 			</array>
 		</dict>
 		<dict>
@@ -71,7 +71,7 @@
 				<string>public.xml</string>
 				<string>public.json</string>
 				<string>public.zip-archive</string>
-				<string>app.absentmotion.edit</string>
+				<string>app.automotion.edit</string>
 			</array>
 		</dict>
 		<dict>
@@ -93,9 +93,9 @@
 	<array>
 		<dict>
 			<key>UTTypeIdentifier</key>
-			<string>app.absentmotion.layer</string>
+			<string>app.automotion.layer</string>
 			<key>UTTypeDescription</key>
-			<string>AbsentMotion layer</string>
+			<string>AutoMotion layer</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.data</string>
@@ -103,9 +103,9 @@
 		</dict>
 		<dict>
 			<key>UTTypeIdentifier</key>
-			<string>app.absentmotion.project</string>
+			<string>app.automotion.project</string>
 			<key>UTTypeDescription</key>
-			<string>AbsentMotion project</string>
+			<string>AutoMotion project</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.zip-archive</string>
@@ -124,9 +124,9 @@
 		</dict>
 		<dict>
 			<key>UTTypeIdentifier</key>
-			<string>app.absentmotion.effects</string>
+			<string>app.automotion.effects</string>
 			<key>UTTypeDescription</key>
-			<string>AbsentMotion effect pack</string>
+			<string>AutoMotion effect pack</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.data</string>
@@ -143,9 +143,9 @@
 		</dict>
 		<dict>
 			<key>UTTypeIdentifier</key>
-			<string>app.absentmotion.backup</string>
+			<string>app.automotion.backup</string>
 			<key>UTTypeDescription</key>
-			<string>AbsentMotion backup</string>
+			<string>AutoMotion backup</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.data</string>
@@ -165,7 +165,7 @@
 	<array>
 		<dict>
 			<key>UTTypeIdentifier</key>
-			<string>app.absentmotion.edit</string>
+			<string>app.automotion.edit</string>
 			<key>UTTypeDescription</key>
 			<string>Edit from another program</string>
 			<key>UTTypeConformsTo</key>

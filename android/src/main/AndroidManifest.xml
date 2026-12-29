@@ -38,6 +38,7 @@
         android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
         android:resizeableActivity="true"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
         <activity
             android:name=".MainActivity"
@@ -173,7 +174,7 @@
             </intent-filter>
         </receiver>
 
-        <meta-data android:name="app.absentmotion.variant" android:value="${variant}" />
+        <meta-data android:name="app.automotion.variant" android:value="${variant}" />
 
         <service
             android:name=".engine.VulkanProbeService"

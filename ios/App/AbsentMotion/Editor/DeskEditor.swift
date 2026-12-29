@@ -369,7 +369,7 @@ private struct DeskProjectPanel: View {
 }
 
 extension UTType {
-    static let absentMotionLayer = UTType(exportedAs: "app.absentmotion.layer")
+    static let absentMotionLayer = UTType(exportedAs: "app.automotion.layer")
 }
 
 extension View {

@@ -296,7 +296,7 @@ std::string ascii(const std::string& text) {
 }
 
 extern "C" JNIEXPORT jobjectArray JNICALL
-Java_app_absentmotion_pc_engine_DesktopNative_pickFiles(JNIEnv* e, jobject, jlong owner, jint mode, jboolean multiple, jstring title, jstring name, jobjectArray filters) {
+Java_app_automotion_pc_engine_DesktopNative_pickFiles(JNIEnv* e, jobject, jlong owner, jint mode, jboolean multiple, jstring title, jstring name, jobjectArray filters) {
     static DBus dbus;
     static bool loaded = dbus.load();
     if (!loaded) return nullptr;

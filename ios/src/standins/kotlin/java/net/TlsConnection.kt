@@ -2,7 +2,7 @@
 
 package java.net
 
-import app.absentmotion.ios.copied
+import app.automotion.ios.copied
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -47,7 +47,7 @@ import platform.darwin.dispatch_time
 import platform.posix.size_tVar
 
 class TlsConnection(address: InetAddress, port: Int, val serverName: String, timeoutMs: Int) {
-    private val queue = dispatch_queue_create("app.absentmotion.tls", null)
+    private val queue = dispatch_queue_create("app.automotion.tls", null)
     private val connection = nw_connection_create(
         nw_endpoint_create_host(address.hostAddress!!, port.toString()),
         nw_parameters_create_secure_tcp({ tls -> sec_protocol_options_set_tls_server_name(nw_tls_copy_sec_protocol_options(tls!!), serverName) }, { _ -> }),

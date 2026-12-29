@@ -3,23 +3,23 @@
    <BuildAction parallelizeBuildables="YES" buildImplicitDependencies="YES">
       <BuildActionEntries>
          <BuildActionEntry buildForTesting="YES" buildForRunning="YES" buildForProfiling="YES" buildForArchiving="YES" buildForAnalyzing="YES">
-            <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="A50000000000000000000001" BuildableName="AbsentMotion.app" BlueprintName="AbsentMotion" ReferencedContainer="container:AbsentMotion.xcodeproj"/>
+            <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="A50000000000000000000001" BuildableName="AutoMotion.app" BlueprintName="AutoMotion" ReferencedContainer="container:AutoMotion.xcodeproj"/>
          </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
    <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="YES">
       <Testables>
          <TestableReference skipped="NO">
-            <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="B10000000000000000000001" BuildableName="AbsentMotionTests.xctest" BlueprintName="AbsentMotionTests" ReferencedContainer="container:AbsentMotion.xcodeproj"/>
+            <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="B10000000000000000000001" BuildableName="AutoMotionTests.xctest" BlueprintName="AutoMotionTests" ReferencedContainer="container:AutoMotion.xcodeproj"/>
          </TestableReference>
          <TestableReference skipped="NO">
-            <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="B20000000000000000000001" BuildableName="AbsentMotionUITests.xctest" BlueprintName="AbsentMotionUITests" ReferencedContainer="container:AbsentMotion.xcodeproj"/>
+            <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="B20000000000000000000001" BuildableName="AutoMotionUITests.xctest" BlueprintName="AutoMotionUITests" ReferencedContainer="container:AutoMotion.xcodeproj"/>
          </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB">
       <BuildableProductRunnable>
-         <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="A50000000000000000000001" BuildableName="AbsentMotion.app" BlueprintName="AbsentMotion" ReferencedContainer="container:AbsentMotion.xcodeproj"/>
+         <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="A50000000000000000000001" BuildableName="AutoMotion.app" BlueprintName="AutoMotion" ReferencedContainer="container:AutoMotion.xcodeproj"/>
       </BuildableProductRunnable>
    </LaunchAction>
 </Scheme>

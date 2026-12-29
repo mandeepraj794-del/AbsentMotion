@@ -113,7 +113,7 @@ jobs:
         run: |
           UNSIGNED=$(ls android/build/outputs/apk/compat/release/*.apk | head -n 1)
           python3 tools/apk_check.py --unsigned "$UNSIGNED"
-          OUT="android/build/outputs/apk/compat/release/AbsentMotion-AI.apk"
+          OUT="android/build/outputs/apk/compat/release/AutoMotion-AI.apk"
           if [ -z "$AM_RELEASE_KEYSTORE_B64" ]; then
             echo "ERROR: AM_RELEASE_KEYSTORE_B64 secret is missing"
             exit 1
@@ -125,19 +125,19 @@ jobs:
           "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$OUT" | head -n 20 | tee /tmp/badging.txt
           rm -rf /tmp/ci_out && mkdir -p /tmp/ci_out
           cp /tmp/apksigner_verify.txt /tmp/badging.txt /tmp/ci_out/
-          sha256sum "$OUT" | awk '{print $1 "  AbsentMotion-AI.apk"}' > /tmp/ci_out/SHA256SUMS.txt
-          split -b 40m -d "$OUT" /tmp/ci_out/AbsentMotion-AI.apk.part-
+          sha256sum "$OUT" | awk '{print $1 "  AutoMotion-AI.apk"}' > /tmp/ci_out/SHA256SUMS.txt
+          split -b 40m -d "$OUT" /tmp/ci_out/AutoMotion-AI.apk.part-
           ls -lh /tmp/ci_out
           cd /tmp/ci_out
           git init -q -b ci-output
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           git add .
-          git commit -q -m "Signed AbsentMotion-AI.apk for ${{ github.sha }}"
+          git commit -q -m "Signed AutoMotion-AI.apk for ${{ github.sha }}"
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
           git push -f origin ci-output
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: success()
         with:
-          name: AbsentMotion-AI-apk
-          path: android/build/outputs/apk/compat/release/AbsentMotion-AI.apk
+          name: AutoMotion-AI-apk
+          path: android/build/outputs/apk/compat/release/AutoMotion-AI.apk
