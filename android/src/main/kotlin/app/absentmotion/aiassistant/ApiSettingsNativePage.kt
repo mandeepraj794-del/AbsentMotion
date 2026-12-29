@@ -25,8 +25,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +59,7 @@ fun ApiSettingsNativePage(
     val context = controller.host.appContext
     val scroll = rememberScrollState()
     val provider = controller.selectedProvider
+    var confirmSignOut by remember { mutableStateOf(false) }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         controller.permRevision++
@@ -85,6 +88,10 @@ fun ApiSettingsNativePage(
     val micOk = remember(controller.permRevision) { hasMicPermission(context) }
     val notifOk = remember(controller.permRevision) { hasNotifPermission(context) }
     val mediaOk = remember(controller.permRevision) { hasMediaPermission(context) }
+    val session = controller.session
+    val usingAutoDefault = remember(controller.keyRevision, controller.useAccountDefault, provider, session) {
+        controller.isUsingAutoDefault(provider)
+    }
 
     val filteredModels = remember(allModels, modelSearch, freeOnlyFilter, provider) {
         val q = modelSearch.trim().lowercase()
@@ -134,6 +141,102 @@ fun ApiSettingsNativePage(
                 .padding(top = 8.dp, bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            if (session != null) {
+                NativeCard("ACCOUNT & AUTO-DEFAULT") {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        val initial = session.displayName.ifBlank { session.email }.firstOrNull()?.uppercase() ?: "U"
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(Am.HomeAccent.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(initial, color = Am.HomeAccent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                session.displayName.ifBlank { "AbsentMotion Account" },
+                                color = Am.HomeInk,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                session.email,
+                                color = Am.HomeDim,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        ModelBadge(
+                            if (session.authProvider == "google.com") "GOOGLE" else "EMAIL",
+                            Color(0xFF10B981),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Am.HomeBg)
+                            .border(1.dp, Am.HomeLine.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Account Key (Auto-Provisioned)", color = Am.HomeDim, fontSize = 11.sp)
+                            Text(
+                                session.apiKeyPrefix.ifBlank { "Tap Refresh Sync to provision" },
+                                color = Am.HomeInk,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                        Text(
+                            "${session.dailyUsed}/${session.dailyLimit} today",
+                            color = Am.HomeDim,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Auto-Default (Gemini, GPT, Claude)", color = Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Text("Personal Key 1–3 always overrides; Custom API stays manual", color = Am.HomeDim, fontSize = 11.sp)
+                        }
+                        Switch(checked = controller.useAccountDefault, onCheckedChange = { controller.setAccountDefault(it) })
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                        ModelBadge("GEMINI: ${if (session.serverGeminiReady) "READY" else "PENDING"}", if (session.serverGeminiReady) Color(0xFF10B981) else Color(0xFFF59E0B))
+                        ModelBadge("GPT: ${if (session.serverOpenAiReady) "READY" else "PENDING"}", if (session.serverOpenAiReady) Color(0xFF10B981) else Color(0xFFF59E0B))
+                        ModelBadge("CLAUDE: ${if (session.serverClaudeReady) "READY" else "PENDING"}", if (session.serverClaudeReady) Color(0xFF10B981) else Color(0xFFF59E0B))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Box(Modifier.weight(1f)) {
+                            NativeButton(
+                                label = if (controller.syncingAccount) "Syncing..." else "Refresh Sync",
+                                primary = true,
+                                enabled = !controller.syncingAccount,
+                            ) {
+                                scope.launch { controller.refreshAccountSync(silent = false) }
+                            }
+                        }
+                        NativeButton("Rotate", enabled = !controller.syncingAccount) {
+                            scope.launch { controller.rotateAccountKey() }
+                        }
+                        NativeButton("Sign Out", danger = true, enabled = !controller.syncingAccount) {
+                            confirmSignOut = true
+                        }
+                    }
+                    if (controller.accountStatus.isNotBlank()) {
+                        Text(controller.accountStatus, color = Am.HomeAccent, fontSize = 11.sp)
+                    }
+                }
+            }
+
             NativeCard("AI PROVIDER") {
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -372,9 +475,23 @@ fun ApiSettingsNativePage(
                 }
             }
 
-            NativeCard("${provider.label.uppercase()} API KEYS (UP TO 3 • AUTO-FAILOVER)") {
+            val keyCardTitle = if (provider == AiProviderKind.CUSTOM) {
+                "CUSTOM API KEYS (MANUAL • UP TO 3)"
+            } else {
+                "${provider.label.uppercase()} PERSONAL KEY OVERRIDE (UP TO 3)"
+            }
+            NativeCard(keyCardTitle) {
+                if (usingAutoDefault) {
+                    ModelBadge("USING AUTO-DEFAULT (${session?.email.orEmpty()})", Color(0xFF10B981))
+                } else if (provider != AiProviderKind.CUSTOM && controller.savedCount(provider) > 0) {
+                    ModelBadge("USING PERSONAL KEY OVERRIDE", Am.HomeAccent)
+                }
                 Text(
-                    "Keys are encrypted on-device with Android Keystore (AES-256-GCM). No key is hardcoded in the APK. If Key 1 hits quota (429), AI switches automatically to Key 2 → Key 3.",
+                    if (provider == AiProviderKind.CUSTOM) {
+                        "Custom API stays fully manual. Keys are encrypted on-device with Android Keystore (AES-256-GCM)."
+                    } else {
+                        "Optional override: paste your own ${provider.label} key(s) below. Keys are encrypted with Android Keystore (AES-256-GCM) and failover Key 1 → Key 2 → Key 3."
+                    },
                     color = Am.HomeDim,
                     fontSize = 12.sp,
                 )
@@ -484,8 +601,10 @@ fun ApiSettingsNativePage(
                         NativeButton("Test Voice", primary = true) {
                             scope.launch {
                                 controller.voice.speak(
-                                    "Namaste! Main aapka AbsentMotion AI Creative Assistant hoon. Ab meri awaaz natural aur smooth hai.",
+                                    rawText = "Namaste! Main aapka AbsentMotion AI Creative Assistant hoon. Ab meri awaaz natural aur smooth hai.",
                                     force = true,
+                                    proxyApiKey = controller.effectiveProxyToken(),
+                                    proxyBaseUrl = FirebaseAuthConfig.PROXY_BASE_URL,
                                 )
                             }
                         }
@@ -509,6 +628,33 @@ fun ApiSettingsNativePage(
                 }
             }
         }
+    }
+
+    if (confirmSignOut) {
+        AlertDialog(
+            onDismissRequest = { confirmSignOut = false },
+            title = { Text("Sign Out?", color = Am.HomeInk, fontWeight = FontWeight.Bold) },
+            text = { Text("You will be returned to the login screen. Your personal Key 1–3 overrides remain encrypted on this device.", color = Am.HomeDim, fontSize = 13.sp) },
+            containerColor = Am.Card,
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmSignOut = false
+                        scope.launch {
+                            controller.signOut()
+                            onBack()
+                        }
+                    },
+                ) {
+                    Text("Sign Out", color = Color(0xFFEF4444), fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmSignOut = false }) {
+                    Text("Cancel", color = Am.HomeDim)
+                }
+            },
+        )
     }
 }
 

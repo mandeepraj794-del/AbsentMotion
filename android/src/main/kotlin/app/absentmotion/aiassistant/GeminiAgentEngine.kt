@@ -16,6 +16,9 @@ class GeminiAgentEngine(
     private val customEndpoint: String,
     private val toolBox: AbsentMotionToolBox,
     private val confirmAction: suspend (title: String, message: String) -> Boolean,
+    private val useAutoProxy: Boolean = false,
+    private val proxyBaseUrl: String = "",
+    private val onQuotaHeader: ((used: Int, limit: Int) -> Unit)? = null,
 ) {
     suspend fun run(
         userPrompt: String,
@@ -124,7 +127,14 @@ class GeminiAgentEngine(
         for (model in models) {
             for (key in keys) {
                 val attempt = withContext(Dispatchers.IO) {
-                    AiProviderClient(provider, key, customEndpoint).callTurn(
+                    AiProviderClient(
+                        provider = provider,
+                        apiKey = key,
+                        customEndpoint = customEndpoint,
+                        useAutoProxy = useAutoProxy,
+                        proxyBaseUrl = proxyBaseUrl,
+                        onQuotaHeader = onQuotaHeader,
+                    ).callTurn(
                         model = model,
                         messages = messages,
                         systemInstruction = systemPrompt,

@@ -118,7 +118,15 @@ data class PendingConfirmation(
 )
 
 class AiAssistantController(val host: AiAssistantHost) {
+    val authStore = AuthSessionStore(host.appContext)
+    val authClient = FirebaseAuthClient(host.appContext, authStore)
     val voice = AiVoiceManager(host.appContext, host.credentials, host.prefs)
+
+    var isSignedIn by mutableStateOf(authStore.isSignedIn())
+    var session by mutableStateOf(authStore.currentSession())
+    var useAccountDefault by mutableStateOf(host.prefs.useAccountDefault)
+    var syncingAccount by mutableStateOf(false)
+    var accountStatus by mutableStateOf("")
 
     var panelOpen by mutableStateOf(false)
     var floatingEnabled by mutableStateOf(host.prefs.floatingEnabled)
@@ -143,6 +151,9 @@ class AiAssistantController(val host: AiAssistantHost) {
     private val clock = SimpleDateFormat("HH:mm", Locale.getDefault())
 
     fun syncState() {
+        isSignedIn = authStore.isSignedIn()
+        session = authStore.currentSession()
+        useAccountDefault = host.prefs.useAccountDefault
         floatingEnabled = host.prefs.floatingEnabled
         selectedProvider = host.prefs.selectedProvider
         autoFreeModel = host.prefs.autoFreeModel
@@ -155,14 +166,85 @@ class AiAssistantController(val host: AiAssistantHost) {
         permRevision++
     }
 
+    fun onAuthenticated(newSession: AuthUserSession) {
+        session = newSession
+        isSignedIn = true
+        host.prefs.useAccountDefault = true
+        useAccountDefault = true
+        accountStatus = "Synced with ${newSession.email.ifBlank { "your account" }}"
+        keyRevision++
+    }
+
+    suspend fun refreshAccountSync(silent: Boolean = false) {
+        if (!authStore.isSignedIn()) return
+        if (!silent) {
+            syncingAccount = true
+            accountStatus = "Syncing account & default providers..."
+        }
+        val res = authClient.syncAccount(reissueKey = authStore.proxyApiKey().isNullOrBlank())
+        if (!silent) syncingAccount = false
+        res.onSuccess { updated ->
+            session = updated
+            keyRevision++
+            if (!silent) {
+                accountStatus = "Synced (${updated.email}) • ${updated.dailyUsed}/${updated.dailyLimit} used today"
+            }
+        }.onFailure { err ->
+            if (!silent) {
+                accountStatus = err.message ?: "Account sync failed."
+            }
+        }
+    }
+
+    suspend fun rotateAccountKey() {
+        syncingAccount = true
+        accountStatus = "Rotating personal account key..."
+        val res = authClient.rotateAccountKey()
+        syncingAccount = false
+        res.onSuccess { updated ->
+            session = updated
+            keyRevision++
+            accountStatus = "Rotated key: ${updated.apiKeyPrefix}"
+        }.onFailure { err ->
+            accountStatus = err.message ?: "Could not rotate account key."
+        }
+    }
+
+    suspend fun signOut() {
+        voice.stop()
+        panelOpen = false
+        authClient.signOut()
+        session = null
+        isSignedIn = false
+        accountStatus = ""
+        keyRevision++
+    }
+
+    fun setAccountDefault(enabled: Boolean) {
+        useAccountDefault = enabled
+        host.prefs.useAccountDefault = enabled
+        keyRevision++
+    }
+
     fun openSettingsView() {
         syncState()
         panelOpen = false
         host.openScreen("ai_settings")
     }
 
+    fun isUsingAutoDefault(provider: AiProviderKind): Boolean =
+        provider != AiProviderKind.CUSTOM &&
+            host.credentials.activeSlots(provider).isEmpty() &&
+            useAccountDefault &&
+            !authStore.proxyApiKey().isNullOrBlank()
+
+    fun effectiveProxyToken(): String? =
+        if (useAccountDefault) authStore.proxyApiKey() else null
+
     fun hasAnyKeyForActive(): Boolean =
-        selectedProvider == AiProviderKind.CUSTOM || host.credentials.hasKey(selectedProvider)
+        selectedProvider == AiProviderKind.CUSTOM ||
+            host.credentials.hasKey(selectedProvider) ||
+            isUsingAutoDefault(selectedProvider)
 
     fun savedCount(provider: AiProviderKind): Int =
         host.credentials.activeSlots(provider).size
@@ -301,18 +383,26 @@ class AiAssistantController(val host: AiAssistantHost) {
     suspend fun detectBestFreeModel(): Boolean {
         val provider = selectedProvider
         val slots = host.credentials.activeSlots(provider)
-        val keys = if (provider == AiProviderKind.CUSTOM && slots.isEmpty()) {
-            listOf("")
+        val personalKeys = slots.mapNotNull { slot ->
+            val chars = host.credentials.readKey(provider, slot) ?: return@mapNotNull null
+            val str = chars.concatToString()
+            chars.fill('\u0000')
+            str
+        }
+        val proxyToken = if (provider != AiProviderKind.CUSTOM && personalKeys.isEmpty() && useAccountDefault) {
+            authStore.proxyApiKey() ?: withContext(Dispatchers.IO) { authClient.getValidIdToken() }
         } else {
-            slots.mapNotNull { slot ->
-                val chars = host.credentials.readKey(provider, slot) ?: return@mapNotNull null
-                val str = chars.concatToString()
-                chars.fill('\u0000')
-                str
-            }
+            null
+        }
+        val proxyKeys = proxyToken?.takeIf { it.isNotBlank() }?.let { listOf(it) }.orEmpty()
+        val usingProxy = proxyKeys.isNotEmpty() && personalKeys.isEmpty() && provider != AiProviderKind.CUSTOM
+        val keys = when {
+            usingProxy -> proxyKeys
+            provider == AiProviderKind.CUSTOM && personalKeys.isEmpty() -> listOf("")
+            else -> personalKeys
         }
         if (provider != AiProviderKind.CUSTOM && keys.isEmpty()) {
-            settingsStatus = "Add at least one ${provider.label} key first to fetch models."
+            settingsStatus = "Add at least one ${provider.label} key or enable Account Auto-Default first."
             return false
         }
         if (!GeminiErrorMapper.isNetworkConnected(host.appContext)) {
@@ -326,7 +416,13 @@ class AiAssistantController(val host: AiAssistantHost) {
         var loaded: AiProviderClient.FastTestResult? = null
         for (key in keys) {
             val res = withContext(Dispatchers.IO) {
-                AiProviderClient(provider, key, customEndpoint).fastTestKey(fallback)
+                AiProviderClient(
+                    provider = provider,
+                    apiKey = key,
+                    customEndpoint = customEndpoint,
+                    useAutoProxy = usingProxy,
+                    proxyBaseUrl = FirebaseAuthConfig.PROXY_BASE_URL,
+                ).fastTestKey(fallback)
             }
             if (res.isSuccess) {
                 loaded = res.getOrNull()
@@ -348,7 +444,8 @@ class AiAssistantController(val host: AiAssistantHost) {
             host.prefs.autoFreeModel = true
             keyRevision++
             val count = fast.allModels.size
-            settingsStatus = "Auto-selected ${fast.model} in ${fast.latencyMs} ms ($count models available)"
+            val via = if (usingProxy) " via account default" else ""
+            settingsStatus = "Auto-selected ${fast.model} in ${fast.latencyMs} ms$via ($count models available)"
             return true
         }
         settingsStatus = lastError?.let { "Could not fetch models: ${GeminiErrorMapper.fromThrowable(it)}" }
@@ -388,15 +485,24 @@ class AiAssistantController(val host: AiAssistantHost) {
 
         val provider = selectedProvider
         val keySlots = host.credentials.activeSlots(provider)
-        val keys = keySlots.mapNotNull { slot ->
+        val personalKeys = keySlots.mapNotNull { slot ->
             val chars = host.credentials.readKey(provider, slot) ?: return@mapNotNull null
             val str = String(chars)
             chars.fill('\u0000')
             str
         }
-        if (provider != AiProviderKind.CUSTOM && keys.isEmpty()) {
+        val proxyToken = if (provider != AiProviderKind.CUSTOM && personalKeys.isEmpty() && useAccountDefault) {
+            authStore.proxyApiKey() ?: withContext(Dispatchers.IO) { authClient.getValidIdToken() }
+        } else {
+            null
+        }
+        val proxyKeys = proxyToken?.takeIf { it.isNotBlank() }?.let { listOf(it) }.orEmpty()
+        val usingProxy = proxyKeys.isNotEmpty() && personalKeys.isEmpty() && provider != AiProviderKind.CUSTOM
+        val effectiveKeys = if (usingProxy) proxyKeys else personalKeys
+
+        if (provider != AiProviderKind.CUSTOM && effectiveKeys.isEmpty()) {
             appendMessage(
-                "No ${provider.label} API key saved. Tap the Settings gear icon to open App Settings → API Settings & AI Agent, add your key (Key 1–3), and tap 'Test & Save'.",
+                "No ${provider.label} API key available. Enable Account Auto-Default or add your personal key (Key 1–3) in App Settings → API Settings & AI Agent.",
                 isUser = false,
                 isError = true,
             )
@@ -425,11 +531,17 @@ class AiAssistantController(val host: AiAssistantHost) {
 
         val engine = GeminiAgentEngine(
             provider = provider,
-            apiKeys = keys,
+            apiKeys = effectiveKeys,
             candidateModels = candidateModels(provider),
             customEndpoint = customEndpoint,
             toolBox = toolBox,
             confirmAction = { title, message -> askUser(title, message) },
+            useAutoProxy = usingProxy,
+            proxyBaseUrl = FirebaseAuthConfig.PROXY_BASE_URL,
+            onQuotaHeader = { used, limit ->
+                authStore.updateQuota(used, limit)
+                session = authStore.currentSession()
+            },
         )
         val result = engine.run(prompt, historySnapshot, attachment)
         busy = false
@@ -439,7 +551,11 @@ class AiAssistantController(val host: AiAssistantHost) {
             }
             appendMessage(output.replyText, isUser = false)
             if (voiceRepliesEnabled) {
-                voice.speak(output.replyText)
+                voice.speak(
+                    rawText = output.replyText,
+                    proxyApiKey = effectiveProxyToken(),
+                    proxyBaseUrl = FirebaseAuthConfig.PROXY_BASE_URL,
+                )
             }
         }.onFailure { err ->
             appendMessage(GeminiErrorMapper.fromThrowable(err), isUser = false, isError = true)

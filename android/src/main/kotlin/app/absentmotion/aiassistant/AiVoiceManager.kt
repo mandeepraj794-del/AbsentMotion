@@ -37,15 +37,36 @@ class AiVoiceManager(
         }
     }
 
-    suspend fun speak(rawText: String, force: Boolean = false) {
+    suspend fun speak(
+        rawText: String,
+        force: Boolean = false,
+        proxyApiKey: String? = null,
+        proxyBaseUrl: String = "",
+    ) {
         if (!force && !prefs.voiceRepliesEnabled) return
         val text = cleanForSpeech(rawText).take(900)
         if (text.isBlank()) return
         stop()
 
-        if (prefs.useGeminiNeuralVoice && credentials.hasKey(AiProviderKind.GEMINI)) {
-            val played = tryGeminiNeuralTts(text)
-            if (played) return
+        if (prefs.useGeminiNeuralVoice) {
+            if (credentials.hasKey(AiProviderKind.GEMINI)) {
+                val played = tryGeminiNeuralTts(text)
+                if (played) return
+            } else if (!proxyApiKey.isNullOrBlank() && proxyBaseUrl.isNotBlank()) {
+                val wavBytes = withContext(Dispatchers.IO) {
+                    requestGeminiWav(
+                        apiKey = proxyApiKey,
+                        voiceName = prefs.voiceName,
+                        text = text,
+                        overrideUrl = "${proxyBaseUrl.trimEnd('/')}/v1/ai/gemini/generate?model=${AiModelsConfig.GEMINI_TTS_MODEL}",
+                        useBearer = true,
+                    )
+                }
+                if (wavBytes != null && wavBytes.size > 44) {
+                    val played = withContext(Dispatchers.Main) { playWavBytes(wavBytes) }
+                    if (played) return
+                }
+            }
         }
         speakWithBestDeviceVoice(text)
     }
@@ -86,8 +107,14 @@ class AiVoiceManager(
         return false
     }
 
-    private fun requestGeminiWav(apiKey: String, voiceName: String, text: String): ByteArray? = runCatching {
-        val url = AiModelsConfig.geminiGenerateEndpoint(AiModelsConfig.GEMINI_TTS_MODEL)
+    private fun requestGeminiWav(
+        apiKey: String,
+        voiceName: String,
+        text: String,
+        overrideUrl: String? = null,
+        useBearer: Boolean = false,
+    ): ByteArray? = runCatching {
+        val url = overrideUrl ?: AiModelsConfig.geminiGenerateEndpoint(AiModelsConfig.GEMINI_TTS_MODEL)
         val body = JSONObject().apply {
             put(
                 "contents",
@@ -127,7 +154,11 @@ class AiVoiceManager(
             readTimeout = 20_000
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-            setRequestProperty("x-goog-api-key", apiKey.trim())
+            if (useBearer) {
+                setRequestProperty("Authorization", "Bearer ${apiKey.trim()}")
+            } else {
+                setRequestProperty("x-goog-api-key", apiKey.trim())
+            }
         }
         try {
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use {

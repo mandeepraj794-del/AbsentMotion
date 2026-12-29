@@ -28,6 +28,10 @@ class AiAssistantPrefs(context: Context) {
         get() = prefs.getBoolean(KEY_AUTO_FREE, true)
         set(value) { prefs.edit().putBoolean(KEY_AUTO_FREE, value).apply() }
 
+    var useAccountDefault: Boolean
+        get() = prefs.getBoolean(KEY_ACCOUNT_DEFAULT, true)
+        set(value) { prefs.edit().putBoolean(KEY_ACCOUNT_DEFAULT, value).apply() }
+
     var customEndpoint: String
         get() = prefs.getString(KEY_CUSTOM_ENDPOINT, "").orEmpty()
         set(value) { prefs.edit().putString(KEY_CUSTOM_ENDPOINT, value.trim()).apply() }
@@ -129,6 +133,7 @@ class AiAssistantPrefs(context: Context) {
         const val KEY_FLOATING = "floating_enabled"
         const val KEY_PROVIDER = "selected_provider"
         const val KEY_AUTO_FREE = "auto_free_model"
+        const val KEY_ACCOUNT_DEFAULT = "use_account_default"
         const val KEY_CUSTOM_ENDPOINT = "custom_endpoint"
         const val KEY_VOICE_REPLIES = "voice_replies_enabled"
         const val KEY_GEMINI_VOICE = "use_gemini_neural_voice"

@@ -106,13 +106,22 @@ jobs:
         if: success()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AM_RELEASE_KEYSTORE_B64: ${{ secrets.AM_RELEASE_KEYSTORE_B64 }}
+          AM_KEY_ALIAS: ${{ secrets.AM_KEY_ALIAS }}
+          AM_KEYSTORE_PASSWORD: ${{ secrets.AM_KEYSTORE_PASSWORD }}
+          AM_KEY_PASSWORD: ${{ secrets.AM_KEY_PASSWORD }}
         run: |
           UNSIGNED=$(ls android/build/outputs/apk/compat/release/*.apk | head -n 1)
           python3 tools/apk_check.py --unsigned "$UNSIGNED"
           OUT="android/build/outputs/apk/compat/release/AbsentMotion-AI.apk"
-          keytool -genkeypair -keystore /tmp/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          "$ANDROID_HOME/build-tools/37.0.0/apksigner" sign --ks /tmp/debug.keystore --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true --alignment-preserved true --out "$OUT" "$UNSIGNED"
-          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$OUT" | tee /tmp/apksigner_verify.txt
+          if [ -z "$AM_RELEASE_KEYSTORE_B64" ]; then
+            echo "ERROR: AM_RELEASE_KEYSTORE_B64 secret is missing"
+            exit 1
+          fi
+          printf '%s' "$AM_RELEASE_KEYSTORE_B64" | base64 -d > /tmp/release.jks
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" sign --ks /tmp/release.jks --ks-key-alias "$AM_KEY_ALIAS" --ks-pass "env:AM_KEYSTORE_PASSWORD" --key-pass "env:AM_KEY_PASSWORD" --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true --alignment-preserved true --out "$OUT" "$UNSIGNED"
+          rm -f /tmp/release.jks
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$OUT" | tee /tmp/apksigner_verify.txt
           "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$OUT" | head -n 20 | tee /tmp/badging.txt
           rm -rf /tmp/ci_out && mkdir -p /tmp/ci_out
           cp /tmp/apksigner_verify.txt /tmp/badging.txt /tmp/ci_out/

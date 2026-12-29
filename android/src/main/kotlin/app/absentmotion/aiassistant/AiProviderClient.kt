@@ -43,6 +43,9 @@ class AiProviderClient(
     private val provider: AiProviderKind,
     private val apiKey: String,
     private val customEndpoint: String = "",
+    private val useAutoProxy: Boolean = false,
+    private val proxyBaseUrl: String = "",
+    private val onQuotaHeader: ((used: Int, limit: Int) -> Unit)? = null,
 ) {
     fun discoverFreeModel(fallback: String): String {
         val fetched = listModels().getOrDefault(emptyList())
@@ -76,6 +79,16 @@ class AiProviderClient(
     }
 
     fun listModels(): Result<List<String>> = runCatching {
+        if (useAutoProxy && provider != AiProviderKind.CUSTOM) {
+            val base = proxyBaseUrl.trimEnd('/')
+            val body = httpGetFast(
+                "$base/v1/models?provider=${provider.id}",
+                mapOf("Authorization" to "Bearer ${apiKey.trim()}"),
+            )
+            val arr = JSONObject(body).optJSONArray("models") ?: JSONArray()
+            val list = (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }
+            return@runCatching list.distinct().sortedBy { modelSortScore(provider, it) }
+        }
         when (provider) {
             AiProviderKind.GEMINI -> {
                 val url = "${AiModelsConfig.GEMINI_API_BASE}?pageSize=100"
@@ -120,6 +133,21 @@ class AiProviderClient(
         }
         val started = android.os.SystemClock.elapsedRealtime()
         return runCatching {
+            if (useAutoProxy && provider != AiProviderKind.CUSTOM) {
+                val base = proxyBaseUrl.trimEnd('/')
+                val body = httpGetFast(
+                    "$base/v1/models?provider=${provider.id}",
+                    mapOf("Authorization" to "Bearer ${apiKey.trim()}"),
+                )
+                val arr = JSONObject(body).optJSONArray("models") ?: JSONArray()
+                val rawNames = (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }
+                val sorted = rawNames.distinct().sortedBy { modelSortScore(provider, it) }
+                val fallbackList = AiModelsConfig.defaultModelsFor(provider)
+                val finalList = sorted.ifEmpty { fallbackList }
+                val pick = finalList.firstOrNull() ?: preferredModel
+                val elapsed = (android.os.SystemClock.elapsedRealtime() - started).coerceAtLeast(1L)
+                return@runCatching FastTestResult(model = pick, allModels = finalList, latencyMs = elapsed)
+            }
             val (chosen, allModels) = when (provider) {
                 AiProviderKind.GEMINI -> {
                     val url = "${AiModelsConfig.GEMINI_API_BASE}?pageSize=100"
@@ -411,9 +439,19 @@ class AiProviderClient(
                 put("toolConfig", JSONObject().put("functionCallingConfig", JSONObject().put("mode", "AUTO")))
             }
         }
+        val targetUrl = if (useAutoProxy) {
+            "${proxyBaseUrl.trimEnd('/')}/v1/ai/gemini/generate?model=${java.net.URLEncoder.encode(model, "UTF-8")}"
+        } else {
+            AiModelsConfig.geminiGenerateEndpoint(model)
+        }
+        val headers = if (useAutoProxy) {
+            mapOf("Authorization" to "Bearer ${apiKey.trim()}")
+        } else {
+            mapOf("x-goog-api-key" to apiKey.trim())
+        }
         val raw = httpPost(
-            url = AiModelsConfig.geminiGenerateEndpoint(model),
-            headers = mapOf("x-goog-api-key" to apiKey.trim()),
+            url = targetUrl,
+            headers = headers,
             jsonBody = body.toString(),
         )
         val candidates = JSONObject(raw).optJSONArray("candidates")
@@ -529,7 +567,12 @@ class AiProviderClient(
         }
         val headers = mutableMapOf<String, String>()
         if (apiKey.trim().isNotEmpty()) headers["Authorization"] = "Bearer ${apiKey.trim()}"
-        val raw = httpPost(endpoint, headers, body.toString())
+        val targetUrl = if (useAutoProxy && provider == AiProviderKind.OPENAI) {
+            "${proxyBaseUrl.trimEnd('/')}/v1/ai/openai/chat"
+        } else {
+            endpoint
+        }
+        val raw = httpPost(targetUrl, headers, body.toString())
         val choices = JSONObject(raw).optJSONArray("choices")
             ?: throw IllegalStateException("${provider.label} returned no choices.")
         if (choices.length() == 0) throw IllegalStateException("${provider.label} returned an empty response.")
@@ -631,11 +674,20 @@ class AiProviderClient(
             }
             body.put("tools", tArr)
         }
-        val headers = mapOf(
-            "x-api-key" to apiKey.trim(),
-            "anthropic-version" to AiModelsConfig.CLAUDE_API_VERSION,
-        )
-        val raw = httpPost(AiModelsConfig.CLAUDE_MESSAGES_ENDPOINT, headers, body.toString())
+        val targetUrl = if (useAutoProxy) {
+            "${proxyBaseUrl.trimEnd('/')}/v1/ai/claude/messages"
+        } else {
+            AiModelsConfig.CLAUDE_MESSAGES_ENDPOINT
+        }
+        val headers = if (useAutoProxy) {
+            mapOf("Authorization" to "Bearer ${apiKey.trim()}")
+        } else {
+            mapOf(
+                "x-api-key" to apiKey.trim(),
+                "anthropic-version" to AiModelsConfig.CLAUDE_API_VERSION,
+            )
+        }
+        val raw = httpPost(targetUrl, headers, body.toString())
         val contentArr = JSONObject(raw).optJSONArray("content") ?: JSONArray()
         val textSb = StringBuilder()
         val calls = mutableListOf<AiToolCall>()
@@ -772,6 +824,11 @@ class AiProviderClient(
     private fun readResponse(conn: HttpURLConnection): String {
         try {
             val code = conn.responseCode
+            val usedHdr = conn.getHeaderField("X-AM-Daily-Used")?.toIntOrNull()
+            val limitHdr = conn.getHeaderField("X-AM-Daily-Limit")?.toIntOrNull()
+            if (usedHdr != null && limitHdr != null) {
+                onQuotaHeader?.invoke(usedHdr, limitHdr)
+            }
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val body = stream?.let {
                 BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { reader -> reader.readText() }

@@ -372,7 +372,16 @@ class MainActivity : ComponentActivity() {
             val homePress = remember(Am.PressHome, softPress) { PressIndication(Am.PressHome, soft = softPress) }
             val systemHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
             val haptics = remember(systemHaptics) { app.absentmotion.platform.AppHaptics(applicationContext, systemHaptics) { settings.vibration } }
-            CompositionLocalProvider(androidx.compose.ui.platform.LocalHapticFeedback provides haptics, LocalIndication provides if (open == null) homePress else editorPress, LocalDensity provides remember(density, fontScale) { Density(density, fontScale.coerceAtMost(UI_FONT_LIMIT)) }) {
+            LaunchedEffect(aiAssistant.isSignedIn) {
+                if (aiAssistant.isSignedIn) aiAssistant.refreshAccountSync(silent = true)
+            }
+            if (!aiAssistant.isSignedIn) {
+                app.absentmotion.aiassistant.LoginGateScreen(
+                    activity = this@MainActivity,
+                    authClient = aiAssistant.authClient,
+                    onAuthenticated = { session -> aiAssistant.onAuthenticated(session) },
+                )
+            } else CompositionLocalProvider(androidx.compose.ui.platform.LocalHapticFeedback provides haptics, LocalIndication provides if (open == null) homePress else editorPress, LocalDensity provides remember(density, fontScale) { Density(density, fontScale.coerceAtMost(UI_FONT_LIMIT)) }) {
                 val first = firstRun
                 val firstPage = remember { firstRun }
                 val outdated = outdatedNow(settings)
