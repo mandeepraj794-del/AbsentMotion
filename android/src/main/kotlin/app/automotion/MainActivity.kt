@@ -962,7 +962,7 @@ class MainActivity : ComponentActivity() {
     private fun seenCrash(hush: Boolean) {
         crashed?.let { CrashLogs.markShown(applicationContext, it.time) }
         crashed = null
-        if (hush) Updates.hush()
+        if (hush) app.automotion.ui.home.Updates.hush()
     }
 
     private fun answerRecovery(offer: RecoveryOffer, restore: Boolean) {

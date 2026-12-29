@@ -51,7 +51,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.URI
 
-internal data class ReportLinks(val issues: String, val discord: String, val form: String, val feature: String = BuiltInFeature) {
+internal data class ReportLinks(val issues: String, val discord: String, val form: String, val feature: String = TELEGRAM_DIRECT) {
     fun named(name: String): String? = when (name) {
         "github-issues" -> issues
         "discord" -> discord
