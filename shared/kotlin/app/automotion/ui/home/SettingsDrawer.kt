@@ -208,13 +208,14 @@ internal fun QuickItem(id: String, settings: AppSettings, onAdvanced: () -> Unit
         "theme" -> QuickCard { ThemeRow(settings) }
         "accent" -> QuickCard { AccentRow(settings) }
         "font" -> QuickCard { FontRow(settings) }
+        "smallestWidth" -> AutoMotionUiSlots.displayScaleRow?.let { row -> QuickCard { row() } }
         "duration" -> QuickCard { DurationRow(settings) }
         "vibration" -> QuickCard { SwitchRow(stringResource(R.string.settings_vibration), settings.vibration, enabled = true) { settings.vibration = it } }
         "transition" -> QuickCard { SwitchRow(stringResource(R.string.settings_transition_in_preview), settings.transitionInPreview, enabled = true) { settings.transitionInPreview = it } }
     }
 }
 
-internal val QuickDefault = listOf("app", "advanced", "theme", "language", "help", "tutorial", "about", "privacy", "report", "discord", "crash")
+internal val QuickDefault = listOf("app", "advanced", "theme", "smallestWidth", "language", "help", "tutorial", "about", "privacy", "report", "discord", "crash")
 internal val QuickAll = QuickDefault + listOf("accent", "font", "duration", "vibration", "transition")
 
 internal fun quickSettings(saved: List<String>?): List<String> = saved?.let { (listOf("app") + it.map(String::trim)).filter { id -> id in QuickAll }.distinct() } ?: QuickDefault
@@ -224,6 +225,7 @@ internal fun quickLabel(id: String): String = when (id) {
     "app" -> stringResource(R.string.desk_updates)
     "advanced" -> stringResource(R.string.settings_advanced_open)
     "theme" -> stringResource(R.string.theme_select)
+    "smallestWidth" -> "Smallest width (dp)"
     "language" -> stringResource(R.string.settings_language)
     "help" -> stringResource(R.string.settings_help)
     "tutorial" -> stringResource(R.string.tutorials_title)

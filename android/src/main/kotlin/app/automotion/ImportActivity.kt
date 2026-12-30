@@ -7,6 +7,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 
+import app.automotion.i18n.inAppLanguage
+import app.automotion.aiassistant.DisplayScaleManager
+
 object ImportHandOff {
     const val EXTRA_URIS = "app.automotion.import.URIS"
     const val EXTRA_CONSUMED = "app.automotion.import.CONSUMED"
@@ -28,6 +31,9 @@ object ImportHandOff {
 }
 
 class ImportActivity : Activity() {
+    override fun attachBaseContext(newBase: android.content.Context) =
+        super.attachBaseContext(DisplayScaleManager.wrapContext(newBase).inAppLanguage())
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) {

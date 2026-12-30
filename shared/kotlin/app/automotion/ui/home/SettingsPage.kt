@@ -423,9 +423,6 @@ private fun Page(
                 SettingsSection.Customization -> {
                     Appear(1) { SettingsBubble { Column(Modifier.padding(vertical = 4.dp)) { CustomizationAppearanceRows(settings) } } }
                     Appear(2) { SettingsBubble { Column(Modifier.padding(vertical = 4.dp)) { CustomizationBehaviorRows(settings) } } }
-                    AutoMotionUiSlots.displayScaleRow?.let { row ->
-                        Appear(3) { SettingsBubble { Column(Modifier.padding(vertical = 4.dp)) { row() } } }
-                    }
                 }
                 SettingsSection.Editor -> {
                     Appear(1) { SettingsBubble { Column(Modifier.padding(vertical = 4.dp)) { EditorBehaviorRows(settings) } } }

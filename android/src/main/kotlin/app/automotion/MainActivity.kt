@@ -187,6 +187,7 @@ class MainActivity : ComponentActivity() {
     private var deskSheet by mutableStateOf<DeskSheet?>(null)
     private var openSettingsToApiTick by mutableIntStateOf(0)
     private var openAdminPanel by mutableStateOf(false)
+    private var displayScaleRevision by mutableIntStateOf(0)
     private var pendingAutoMotionUpdate by mutableStateOf<app.automotion.aiassistant.AutoMotionVersionInfo?>(null)
     private val deskMenu = object : app.automotion.desk.DeskMenuHost {
         override val context: Context get() = this@MainActivity
@@ -306,42 +307,10 @@ class MainActivity : ComponentActivity() {
             }
         }
         app.automotion.ui.home.AutoMotionUiSlots.adminControlRow = {
-            if (aiAssistant.session?.isServerVerifiedAdmin == true) {
-                Row(
-                    modifier = androidx.compose.foundation.clickable(Modifier
-                        .fillMaxWidth()
-                        .androidx.compose.ui.draw.clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
-                        .background(Color(0xFF7C3AED).copy(alpha = 0.14f))
-                        .androidx.compose.foundation.border(1.dp, Color(0xFF8B5CF6).copy(alpha = 0.55f), androidx.compose.foundation.shape.RoundedCornerShape(18.dp))) {
-                        openAdminPanel = true
-                    }.padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Admin Control Center", color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        Text("Server-verified Admin JWT active", color = Color(0xFFA78BFA), fontSize = 12.sp)
-                    }
-                    Text("ADMIN", color = Color(0xFFA78BFA), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
-            }
+            app.automotion.aiassistant.AdminControlRowCard(aiAssistant) { openAdminPanel = true }
         }
         app.automotion.ui.home.AutoMotionUiSlots.homeAdminBar = {
-            if (aiAssistant.session?.isServerVerifiedAdmin == true) {
-                Row(
-                    modifier = androidx.compose.foundation.clickable(Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .androidx.compose.ui.draw.clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                        .background(Color(0xFF7C3AED).copy(alpha = 0.14f))
-                        .androidx.compose.foundation.border(1.dp, Color(0xFF8B5CF6).copy(alpha = 0.5f), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))) {
-                        openAdminPanel = true
-                    }.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("ADMIN MODE", color = Color(0xFFA78BFA), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Text("  •  Tap to open Admin Control Center", color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                }
-            }
+            app.automotion.aiassistant.HomeAdminModeBar(aiAssistant) { openAdminPanel = true }
         }
         crashSaver = RecoveryHandler.install(recovery) { editor?.let { it.projectId to it.project } }
         val reopen = savedInstanceState?.getString(OPEN_PROJECT)
@@ -406,6 +375,7 @@ class MainActivity : ComponentActivity() {
         importShared()
         if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) receiveAlightLink(intent)
         setContent {
+            app.automotion.aiassistant.DisplayScaleManager.ProvideDisplayScale(displayScaleRevision) {
             app.automotion.ui.theme.ThemeFadeHost { app.automotion.ui.theme.UiFontHost(settings) {
             app.automotion.ui.theme.FollowSystemTheme(settings)
             val open = editor
@@ -575,9 +545,21 @@ class MainActivity : ComponentActivity() {
                 pendingAutoMotionUpdate?.let { info ->
                     app.automotion.aiassistant.AutoMotionUpdatePrompt(info) { pendingAutoMotionUpdate = null }
                 }
+                if (openAdminPanel) {
+                    app.automotion.aiassistant.AdminControlCenterDialog(
+                        controller = aiAssistant,
+                        onOpenAiSettings = {
+                            openAdminPanel = false
+                            openSettingsToApiTick++
+                            deskSheet = DeskSheet.Settings
+                        },
+                        onClose = { openAdminPanel = false },
+                    )
+                }
                 app.automotion.aiassistant.AiAssistantOverlayHost(aiAssistant)
             }
         } }
+        }
         }
         Log.i("AMStart", "onCreate took ${SystemClock.elapsedRealtime() - started} ms")
         androidx.core.view.OneShotPreDrawListener.add(window.decorView) { Log.i("AMStart", "first frame after ${SystemClock.elapsedRealtime() - started} ms") }
@@ -1109,13 +1091,15 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig)
+        val scaled = app.automotion.aiassistant.DisplayScaleManager.syncActivityConfig(this, newConfig)
+        super.onConfigurationChanged(scaled)
         app.automotion.i18n.AppText.install(this)
         val language = app.automotion.i18n.currentLanguage(this).tag
         if (effectLanguage.isNotEmpty() && language != effectLanguage) engine.relabelEffects(this)
         effectLanguage = language
-        followScreenSize(newConfig)
+        followScreenSize(scaled)
         app.automotion.platform.DeskDetect.refresh(this)
+        displayScaleRevision++
     }
 
     @android.annotation.SuppressLint("RestrictedApi")
