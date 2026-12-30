@@ -21,6 +21,10 @@ val testerBuild = providers.gradleProperty("testerBuild").orNull == "true"
 require(!(testerBuild && testCopy)) { "testerBuild and amTest are separate apps: pick one" }
 val testModels = providers.gradleProperty("amTestModels").orNull?.takeIf { testCopy }
 val testModelAssets = layout.buildDirectory.dir("generated/testModels")
+val customAppId = providers.gradleProperty("amAppId").orNull?.trim()?.takeIf { it.isNotEmpty() }
+val customAppLabel = providers.gradleProperty("amAppLabel").orNull?.trim()?.takeIf { it.isNotEmpty() }
+val customVersionCode = providers.gradleProperty("amVersionCode").orNull?.trim()?.toIntOrNull()?.takeIf { it > 0 }
+val customVersionName = providers.gradleProperty("amVersionName").orNull?.trim()?.takeIf { it.isNotEmpty() }
 if (toolVerificationOff && gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) || it.contains("bundle", ignoreCase = true) || it == "build" || it == "assemble" }) {
     throw GradleException("toolVerificationOff is for debug builds only: release builds always check tool signatures")
 }
@@ -40,13 +44,13 @@ android {
     ndkVersion = "30.0.16248370"
 
     defaultConfig {
-        applicationId = if (testCopy) "app.automotion.test" else if (testerBuild) "app.automotion.tester" else "app.automotion"
+        applicationId = customAppId ?: if (testCopy) "app.automotion.test" else if (testerBuild) "app.automotion.tester" else "app.automotion"
         if (testCopy) versionNameSuffix = "-test"
-        manifestPlaceholders["appLabel"] = if (testCopy) "AutoMotion Test" else if (testerBuild) "AutoMotion Tester" else "AutoMotion"
+        manifestPlaceholders["appLabel"] = customAppLabel ?: if (testCopy) "AutoMotion Test" else if (testerBuild) "AutoMotion Tester" else "AutoMotion"
         minSdk = 33
         targetSdk = 37
-        versionCode = appVersion.getProperty("versionCode").toInt()
-        versionName = appVersion.getProperty("versionName")
+        versionCode = customVersionCode ?: appVersion.getProperty("versionCode").toInt()
+        versionName = customVersionName ?: appVersion.getProperty("versionName")
         buildConfigField("boolean", "COMPATIBLE", "false")
         buildConfigField("boolean", "TOOL_VERIFY_OFF", "false")
         buildConfigField("boolean", "TESTER", testerBuild.toString())

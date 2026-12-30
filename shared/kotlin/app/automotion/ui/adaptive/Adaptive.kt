@@ -91,6 +91,8 @@ internal val LogoMark: ImageVector = ImageVector.Builder("AutoMotionLogo", 108.d
 
 @Composable
 fun AppLogo(size: Dp, modifier: Modifier = Modifier) {
+    val customBitmap = app.automotion.ui.home.AutoMotionUiSlots.customLogoBitmap
+    val brandName = app.automotion.ui.home.AutoMotionUiSlots.liveBrand.appName
     Box(
         modifier
             .size(size)
@@ -98,12 +100,21 @@ fun AppLogo(size: Dp, modifier: Modifier = Modifier) {
             .background(Color(0xFF0B1020)),
         contentAlignment = androidx.compose.ui.Alignment.Center,
     ) {
-        Image(
-            painter = androidx.compose.ui.res.painterResource(app.automotion.R.drawable.automotion_logo),
-            contentDescription = "AutoMotion",
-            modifier = Modifier.fillMaxSize(),
-            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-        )
+        if (customBitmap != null) {
+            Image(
+                bitmap = customBitmap,
+                contentDescription = brandName,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            )
+        } else {
+            Image(
+                painter = androidx.compose.ui.res.painterResource(app.automotion.R.drawable.automotion_logo),
+                contentDescription = brandName,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            )
+        }
     }
 }
 

@@ -242,6 +242,27 @@ private fun BubbleDivider() {
     Box(Modifier.fillMaxWidth().padding(start = 66.dp, end = 16.dp).height(1.dp).background(Am.HomeLine.copy(alpha = 0.65f)))
 }
 
+data class LiveBrandState(
+    val appName: String = "AutoMotion",
+    val brandCredit: String = "Powered by Auto Motion",
+    val versionLabelOverride: String = "",
+    val aboutHeadline: String = "AutoMotion is a creative video and motion-graphics studio crafted with built-in AI assistance, custom display scaling, and offline-ready workspace controls.",
+    val aboutSubtext: String = "AutoMotion can open scene XML files and .amproj packages and keeps your local projects safely on your device.",
+    val youtubeUrl: String = YOUTUBE,
+    val telegramGroupUrl: String = TELEGRAM_GROUP,
+    val telegramDirectUrl: String = TELEGRAM_DIRECT,
+    val instagramUrl: String = INSTAGRAM,
+    val supportEmail: String = SUPPORT_EMAIL,
+    val privacyTitle: String = "Privacy Policy",
+    val accentColorHex: String = "",
+    val showTelegramGroup: Boolean = true,
+    val showInstagram: Boolean = true,
+    val showYouTube: Boolean = true,
+    val showDirectContact: Boolean = true,
+    val showSupportEmail: Boolean = true,
+    val showBrandCredit: Boolean = true,
+)
+
 object ApiSettingsSlot {
     var row: (@Composable (onOpen: () -> Unit) -> Unit)? = null
     var inlineInAi: (@Composable (onOpen: () -> Unit) -> Unit)? = null
@@ -255,8 +276,11 @@ object AutoMotionUiSlots {
     var checkUpdateAction: ((app.automotion.platform.Context) -> Unit)? = null
     var openUrl: ((app.automotion.platform.Context, String) -> Unit)? = null
     var adminControlRow: (@Composable () -> Unit)? = null
+    var adminStudioRow: (@Composable () -> Unit)? = null
     var homeAdminBar: (@Composable () -> Unit)? = null
     var physicalSmallestWidthDp: () -> Int = { 400 }
+    var liveBrand by mutableStateOf(LiveBrandState())
+    var customLogoBitmap by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
 }
 
 @Composable
@@ -274,6 +298,7 @@ private fun Main(
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Appear(0) { AppCard(settings, onWhatsNew) }
             AutoMotionUiSlots.adminControlRow?.let { admin -> Appear(1) { admin() } }
+            AutoMotionUiSlots.adminStudioRow?.let { studio -> Appear(1) { studio() } }
             Appear(1) { WideTile(SettingsSection.Customization, swatches = true) { onOpen(SettingsSection.Customization) } }
             ApiSettingsSlot.row?.let { slot -> Appear(2) { slot(onOpenApi) } }
             Appear(2) {
@@ -293,15 +318,19 @@ private fun Main(
 @Composable
 private fun AppCard(settings: AppSettings, onWhatsNew: () -> Unit) {
     val context = LocalContext.current
+    val brand = AutoMotionUiSlots.liveBrand
     val version = app.automotion.platform.appVersion().trim()
+    val shownVersion = brand.versionLabelOverride.trim().ifBlank { version }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Am.Card).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AppLogo(56.dp)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text("AutoMotion", color = Am.HomeInk, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                if (version.isNotEmpty()) Text(stringResource(R.string.about_version, version.keptLeftToRight()), color = Am.HomeDim, fontSize = 14.sp)
-                Text(BRAND_CREDIT, color = Am.HomeAccent, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                Text(brand.appName, color = Am.HomeInk, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                if (shownVersion.isNotEmpty()) Text(stringResource(R.string.about_version, shownVersion.keptLeftToRight()), color = Am.HomeDim, fontSize = 14.sp)
+                if (brand.showBrandCredit && brand.brandCredit.isNotBlank()) {
+                    Text(brand.brandCredit, color = Am.HomeAccent, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -364,18 +393,24 @@ private fun SectionRow(section: SettingsSection, onClick: () -> Unit) {
 @Composable
 private fun SupportCard(onCrashLogs: () -> Unit, onPrivacy: () -> Unit, onAbout: () -> Unit) {
     val context = LocalContext.current
+    val brand = AutoMotionUiSlots.liveBrand
     fun openLink(url: String) {
         val opener = AutoMotionUiSlots.openUrl
         if (opener != null) opener(context, url) else runCatching {
             context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
-    val rows = listOf(
-        Triple("flag", R.string.settings_report_issue, Color(0xFFE5484D)) to { openLink(TELEGRAM_DIRECT) },
-        Triple("bulb", R.string.settings_suggest_feature, Color(0xFFE0A100)) to { openLink(TELEGRAM_DIRECT) },
-        Triple("telegram", R.string.join_discord, Color(0xFF229ED9)) to { openLink(TELEGRAM_GROUP) },
-        Triple("alert", R.string.crash_logs, Color(0xFF8A8F98)) to onCrashLogs,
-    )
+    val rows = buildList {
+        if (brand.showDirectContact && brand.telegramDirectUrl.isNotBlank()) {
+            add(Triple("flag", R.string.settings_report_issue, Color(0xFFE5484D)) to { openLink(brand.telegramDirectUrl) })
+            add(Triple("bulb", R.string.settings_suggest_feature, Color(0xFFE0A100)) to { openLink(brand.telegramDirectUrl) })
+        }
+        if (brand.showTelegramGroup && brand.telegramGroupUrl.isNotBlank()) {
+            add(Triple("telegram", R.string.join_discord, Color(0xFF229ED9)) to { openLink(brand.telegramGroupUrl) })
+        }
+        add(Triple("alert", R.string.crash_logs, Color(0xFF8A8F98)) to onCrashLogs)
+    }
+    val shownVersion = brand.versionLabelOverride.trim().ifBlank { app.automotion.platform.appVersion().trim() }
     SettingsBubble {
         rows.forEachIndexed { i, (row, action) ->
             val (name, label, tint) = row
@@ -391,7 +426,7 @@ private fun SupportCard(onCrashLogs: () -> Unit, onPrivacy: () -> Unit, onAbout:
         Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).clickable(onClick = onPrivacy).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Badge("info", Color(0xFF0EA5A5), 34)
             Spacer(Modifier.width(14.dp))
-            Text("Privacy Policy", Modifier.weight(1f), color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Text(brand.privacyTitle.ifBlank { "Privacy Policy" }, Modifier.weight(1f), color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.Medium)
             Icon(icon("chev"), null, Modifier.size(18.dp), tint = Am.HomeMid)
         }
         BubbleDivider()
@@ -399,7 +434,7 @@ private fun SupportCard(onCrashLogs: () -> Unit, onPrivacy: () -> Unit, onAbout:
             Badge("info", Color(0xFF8A8F98), 34)
             Spacer(Modifier.width(14.dp))
             Text(stringResource(R.string.settings_about), Modifier.weight(1f), color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-            Text(app.automotion.platform.appVersion().trim(), color = Am.HomeDim, fontSize = 13.sp)
+            Text(shownVersion, color = Am.HomeDim, fontSize = 13.sp)
             Spacer(Modifier.width(6.dp))
             Icon(icon("chev"), null, Modifier.size(18.dp), tint = Am.HomeMid)
         }

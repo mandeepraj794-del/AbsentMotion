@@ -34,9 +34,10 @@ fun openExternalUrlSafe(context: Context, rawUrl: String) {
     }
 }
 
-fun openSupportEmailSafe(context: Context, subject: String = "AutoMotion Support", body: String = "") {
+fun openSupportEmailSafe(context: Context, subject: String = "${app.automotion.ui.home.AutoMotionUiSlots.liveBrand.appName.ifBlank { AutoMotionLinks.BRAND_NAME }} Support", body: String = "") {
+    val targetEmail = app.automotion.ui.home.AutoMotionUiSlots.liveBrand.supportEmail.ifBlank { AutoMotionLinks.SUPPORT_EMAIL }
     val uri = Uri.parse(
-        "mailto:${AutoMotionLinks.SUPPORT_EMAIL}?subject=${Uri.encode(subject)}&body=${Uri.encode(body)}",
+        "mailto:$targetEmail?subject=${Uri.encode(subject)}&body=${Uri.encode(body)}",
     )
     val intent = Intent(Intent.ACTION_SENDTO, uri).apply {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -46,13 +47,13 @@ fun openSupportEmailSafe(context: Context, subject: String = "AutoMotion Support
     }.onFailure {
         val fallback = Intent(Intent.ACTION_SEND).apply {
             type = "message/rfc822"
-            putExtra(Intent.EXTRA_EMAIL, arrayOf(AutoMotionLinks.SUPPORT_EMAIL))
+            putExtra(Intent.EXTRA_EMAIL, arrayOf(targetEmail))
             putExtra(Intent.EXTRA_SUBJECT, subject)
             putExtra(Intent.EXTRA_TEXT, body)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         runCatching { context.startActivity(Intent.createChooser(fallback, "Send email")) }.onFailure {
-            Toast.makeText(context, "Email: ${AutoMotionLinks.SUPPORT_EMAIL}", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Email: $targetEmail", Toast.LENGTH_LONG).show()
         }
     }
 }

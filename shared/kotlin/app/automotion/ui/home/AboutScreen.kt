@@ -108,7 +108,9 @@ internal fun AboutPage(
     onWhatsNew: () -> Unit,
     onPrivacy: () -> Unit = {},
 ) {
+    val brand = AutoMotionUiSlots.liveBrand
     val version = appVersion()
+    val shownVersion = brand.versionLabelOverride.trim().ifBlank { version }
     val wide = app.automotion.ui.adaptive.LocalAdaptiveSpace.current?.wide == true
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
         TitleBar(stringResource(R.string.settings_about), HomeIcons.Close, stringResource(R.string.action_close), onClose)
@@ -119,15 +121,15 @@ internal fun AboutPage(
             val room = maxWidth
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.widthIn(max = room * 0.66f)) {
-                    Text("AutoMotion", color = Am.Navy, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                    if (version.isNotEmpty()) Text(
-                        "Version ${version.keptLeftToRight()}",
+                    Text(brand.appName, color = Am.Navy, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                    if (shownVersion.isNotEmpty()) Text(
+                        "Version ${shownVersion.keptLeftToRight()}",
                         Modifier.padding(top = 2.dp),
                         color = Am.HomeMid,
                         fontSize = 14.sp,
                     )
-                    Text(
-                        BRAND_CREDIT,
+                    if (brand.showBrandCredit && brand.brandCredit.isNotBlank()) Text(
+                        brand.brandCredit,
                         Modifier.padding(top = 4.dp),
                         color = Am.HomeAccent,
                         fontSize = 12.sp,
@@ -138,7 +140,7 @@ internal fun AboutPage(
                             .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onWhatsNew).padding(horizontal = 20.dp, vertical = 10.dp),
                         Alignment.Center,
                     ) {
-                        Text("See what's new in $version", color = Am.OnNavy, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text("See what's new in $shownVersion", color = Am.OnNavy, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                     }
                 }
                 BoxWithConstraints(Modifier.weight(1f).padding(start = 16.dp), contentAlignment = Alignment.Center) {
@@ -147,17 +149,23 @@ internal fun AboutPage(
             }
             }
             Spacer(Modifier.height(20.dp))
-            Body("AutoMotion is a creative video and motion-graphics studio crafted with built-in AI assistance, custom display scaling, and offline-ready workspace controls.")
-            Spacer(Modifier.height(10.dp))
-            Body("AutoMotion can open scene XML files and .amproj packages and keeps your local projects safely on your device.")
-            Spacer(Modifier.height(20.dp))
-            DiscordButton()
+            if (brand.aboutHeadline.isNotBlank()) {
+                Body(brand.aboutHeadline)
+            }
+            if (brand.aboutSubtext.isNotBlank()) {
+                Spacer(Modifier.height(10.dp))
+                Body(brand.aboutSubtext)
+            }
+            if (brand.showTelegramGroup && brand.telegramGroupUrl.isNotBlank()) {
+                Spacer(Modifier.height(20.dp))
+                DiscordButton()
+            }
             Spacer(Modifier.height(12.dp))
             Row(
                 Modifier.fillMaxWidth().height(46.dp).clip(RowShape).background(Am.Card).clickable(onClick = onPrivacy).padding(start = 15.dp, end = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Privacy Policy", Modifier.weight(1f), color = Am.HomeInk, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text(brand.privacyTitle.ifBlank { "Privacy Policy" }, Modifier.weight(1f), color = Am.HomeInk, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 Icon(HomeIcons.ChevronRight, null, Modifier.size(24.dp), tint = Am.HomeMid)
             }
             Spacer(Modifier.height(8.dp))
@@ -168,22 +176,32 @@ internal fun AboutPage(
                 Text(stringResource(R.string.open_source_licences), Modifier.weight(1f), color = Am.HomeInk, fontSize = 14.sp)
                 Icon(HomeIcons.ChevronRight, null, Modifier.size(24.dp), tint = Am.HomeMid)
             }
-            Spacer(Modifier.height(20.dp))
-            Link("Direct Telegram Contact", TELEGRAM_DIRECT)
-            Spacer(Modifier.height(12.dp))
-            Link("Official Support Email", "mailto:$SUPPORT_EMAIL")
-            Spacer(Modifier.height(20.dp))
-            Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
-                BrandButton("Instagram", HomeIcons.Instagram, InstagramPink, INSTAGRAM, Modifier.weight(1f))
-                BrandButton("YouTube", HomeIcons.YouTube, YouTubeRed, YOUTUBE, Modifier.weight(1f))
+            if (brand.showDirectContact && brand.telegramDirectUrl.isNotBlank()) {
+                Spacer(Modifier.height(20.dp))
+                Link("Direct Telegram Contact", brand.telegramDirectUrl)
             }
-            Spacer(Modifier.height(18.dp))
-            Text(
-                BRAND_CREDIT,
-                color = Am.HomeDim,
-                fontSize = 12.sp,
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            )
+            if (brand.showSupportEmail && brand.supportEmail.isNotBlank()) {
+                Spacer(Modifier.height(12.dp))
+                Link("Official Support Email", "mailto:${brand.supportEmail}")
+            }
+            val showIg = brand.showInstagram && brand.instagramUrl.isNotBlank()
+            val showYt = brand.showYouTube && brand.youtubeUrl.isNotBlank()
+            if (showIg || showYt) {
+                Spacer(Modifier.height(20.dp))
+                Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+                    if (showIg) BrandButton("Instagram", HomeIcons.Instagram, InstagramPink, brand.instagramUrl, Modifier.weight(1f))
+                    if (showYt) BrandButton("YouTube", HomeIcons.YouTube, YouTubeRed, brand.youtubeUrl, Modifier.weight(1f))
+                }
+            }
+            if (brand.showBrandCredit && brand.brandCredit.isNotBlank()) {
+                Spacer(Modifier.height(18.dp))
+                Text(
+                    brand.brandCredit,
+                    color = Am.HomeDim,
+                    fontSize = 12.sp,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
+            }
             Spacer(Modifier.height(24.dp))
         }
         }
@@ -197,8 +215,11 @@ private val InstagramPink = androidx.compose.ui.graphics.Color(0xFFD62976)
 private val YouTubeRed = androidx.compose.ui.graphics.Color(0xFFE60000)
 
 @Composable
-internal fun DiscordButton(modifier: Modifier = Modifier) =
-    BrandButton("Join Telegram Community", HomeIcons.Telegram, TelegramBlue, TELEGRAM_GROUP, modifier.fillMaxWidth())
+internal fun DiscordButton(modifier: Modifier = Modifier) {
+    val url = AutoMotionUiSlots.liveBrand.telegramGroupUrl
+    if (url.isBlank()) return
+    BrandButton("Join Telegram Community", HomeIcons.Telegram, TelegramBlue, url, modifier.fillMaxWidth())
+}
 
 @Composable
 private fun BrandButton(label: String, icon: ImageVector, color: androidx.compose.ui.graphics.Color, url: String, modifier: Modifier) {

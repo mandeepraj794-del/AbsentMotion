@@ -170,6 +170,10 @@ internal fun QuickItem(id: String, settings: AppSettings, onAdvanced: () -> Unit
                 Spacer(Modifier.height(CardGap))
                 Box(Modifier.padding(horizontal = 6.dp)) { admin() }
             }
+            AutoMotionUiSlots.adminStudioRow?.let { studio ->
+                Spacer(Modifier.height(CardGap))
+                Box(Modifier.padding(horizontal = 6.dp)) { studio() }
+            }
         }
         "advanced" -> LinkRow(stringResource(R.string.settings_advanced_open), onClick = onAdvanced)
         "language" -> LinkRow(stringResource(R.string.settings_language), currentLanguage(LocalContext.current).nativeName) { onOpen(id) }
@@ -179,30 +183,36 @@ internal fun QuickItem(id: String, settings: AppSettings, onAdvanced: () -> Unit
         }
         "tutorial" -> app.automotion.ui.tutorial.TutorialRows(settings)
         "about" -> LinkRow(stringResource(R.string.settings_about)) { onOpen(id) }
-        "privacy" -> LinkRow("Privacy Policy") { onOpen(id) }
+        "privacy" -> LinkRow(AutoMotionUiSlots.liveBrand.privacyTitle.ifBlank { "Privacy Policy" }) { onOpen(id) }
         "report" -> {
-            val context = LocalContext.current
-            val links = LocalUriHandler.current
-            fun go(url: String) {
-                val opener = AutoMotionUiSlots.openUrl
-                if (opener != null) opener(context, url) else runCatching { links.openUri(url) }
-            }
-            Row(Modifier.padding(horizontal = 6.dp).fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pill(stringResource(R.string.settings_report_issue), PanelColor, Am.HomeInk, Modifier.weight(1f).fillMaxHeight(), pad = 8.dp) { go(TELEGRAM_DIRECT) }
-                Pill(stringResource(R.string.settings_suggest_feature), PanelColor, Am.HomeInk, Modifier.weight(1f).fillMaxHeight(), pad = 8.dp) { go(TELEGRAM_DIRECT) }
+            val brand = AutoMotionUiSlots.liveBrand
+            if (brand.showDirectContact && brand.telegramDirectUrl.isNotBlank()) {
+                val context = LocalContext.current
+                val links = LocalUriHandler.current
+                fun go(url: String) {
+                    val opener = AutoMotionUiSlots.openUrl
+                    if (opener != null) opener(context, url) else runCatching { links.openUri(url) }
+                }
+                Row(Modifier.padding(horizontal = 6.dp).fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Pill(stringResource(R.string.settings_report_issue), PanelColor, Am.HomeInk, Modifier.weight(1f).fillMaxHeight(), pad = 8.dp) { go(brand.telegramDirectUrl) }
+                    Pill(stringResource(R.string.settings_suggest_feature), PanelColor, Am.HomeInk, Modifier.weight(1f).fillMaxHeight(), pad = 8.dp) { go(brand.telegramDirectUrl) }
+                }
             }
         }
         "discord" -> {
-            val context = LocalContext.current
-            val links = LocalUriHandler.current
-            Text(
-                "Telegram Community",
-                Modifier.padding(horizontal = 6.dp).clickable {
-                    val opener = AutoMotionUiSlots.openUrl
-                    if (opener != null) opener(context, TELEGRAM_GROUP) else runCatching { links.openUri(TELEGRAM_GROUP) }
-                }.padding(horizontal = 15.dp, vertical = 10.dp),
-                color = Am.HomeInk, fontSize = 13.sp, textDecoration = TextDecoration.Underline,
-            )
+            val brand = AutoMotionUiSlots.liveBrand
+            if (brand.showTelegramGroup && brand.telegramGroupUrl.isNotBlank()) {
+                val context = LocalContext.current
+                val links = LocalUriHandler.current
+                Text(
+                    "Telegram Community",
+                    Modifier.padding(horizontal = 6.dp).clickable {
+                        val opener = AutoMotionUiSlots.openUrl
+                        if (opener != null) opener(context, brand.telegramGroupUrl) else runCatching { links.openUri(brand.telegramGroupUrl) }
+                    }.padding(horizontal = 15.dp, vertical = 10.dp),
+                    color = Am.HomeInk, fontSize = 13.sp, textDecoration = TextDecoration.Underline,
+                )
+            }
         }
         "crash" -> LinkRow(stringResource(R.string.crash_logs)) { onOpen(id) }
         "theme" -> QuickCard { ThemeRow(settings) }
@@ -230,7 +240,7 @@ internal fun quickLabel(id: String): String = when (id) {
     "help" -> stringResource(R.string.settings_help)
     "tutorial" -> stringResource(R.string.tutorials_title)
     "about" -> stringResource(R.string.settings_about)
-    "privacy" -> "Privacy Policy"
+    "privacy" -> AutoMotionUiSlots.liveBrand.privacyTitle.ifBlank { "Privacy Policy" }
     "report" -> stringResource(R.string.settings_report_issue) + " · " + stringResource(R.string.settings_suggest_feature)
     "discord" -> "Telegram Community"
     "crash" -> stringResource(R.string.crash_logs)
@@ -249,13 +259,17 @@ private fun QuickCard(content: @Composable () -> Unit) {
 @Composable
 private fun AppCard(settings: AppSettings, onWhatsNew: () -> Unit) {
     val context = LocalContext.current
+    val brand = AutoMotionUiSlots.liveBrand
     val version = app.automotion.platform.appVersion().trim()
+    val shownVersion = brand.versionLabelOverride.trim().ifBlank { version }
     Column(Modifier.padding(horizontal = 6.dp).fillMaxWidth().clip(PanelShape).background(PanelColor).padding(start = 12.dp, end = 10.dp, top = 10.dp, bottom = 12.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Column(Modifier.widthIn(max = 140.dp).padding(end = 8.dp)) {
-                Text("AutoMotion", color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(8.sp, 15.sp))
-                if (version.isNotEmpty()) Text(stringResource(R.string.about_version, version.keptLeftToRight()), color = Am.HomeMid, fontSize = 12.sp, maxLines = 1, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(7.sp, 12.sp))
-                Text(BRAND_CREDIT, color = Am.HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                Text(brand.appName, color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(8.sp, 15.sp))
+                if (shownVersion.isNotEmpty()) Text(stringResource(R.string.about_version, shownVersion.keptLeftToRight()), color = Am.HomeMid, fontSize = 12.sp, maxLines = 1, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(7.sp, 12.sp))
+                if (brand.showBrandCredit && brand.brandCredit.isNotBlank()) {
+                    Text(brand.brandCredit, color = Am.HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                }
             }
             Pill(stringResource(R.string.update_check_now), Am.Navy, Am.OnNavy, Modifier.weight(1f, fill = false), pad = 12.dp, busy = Updates.checking) {
                 val custom = AutoMotionUiSlots.checkUpdateAction

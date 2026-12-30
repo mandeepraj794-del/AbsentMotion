@@ -53,6 +53,7 @@ import kotlinx.coroutines.launch
 fun AdminControlCenterDialog(
     controller: AiAssistantController,
     onOpenAiSettings: () -> Unit,
+    onOpenCustomizationStudio: () -> Unit = {},
     onClose: () -> Unit,
 ) {
     val session = controller.session ?: return
@@ -171,11 +172,17 @@ fun AdminControlCenterDialog(
                                 onOpenAiSettings()
                             }
                         }
-                        AdminBtn("Sign Out", danger = true) {
-                            scope.launch {
-                                controller.signOut()
+                        Box(Modifier.weight(1f)) {
+                            AdminBtn("Brand Studio", primary = true) {
                                 onClose()
+                                onOpenCustomizationStudio()
                             }
+                        }
+                    }
+                    AdminBtn("Sign Out Admin Session", danger = true) {
+                        scope.launch {
+                            controller.signOut()
+                            onClose()
                         }
                     }
                 }
@@ -307,12 +314,15 @@ fun AdminControlCenterDialog(
                     }
                 }
 
-                Text(
-                    AutoMotionLinks.BRAND_CREDIT,
-                    color = Am.HomeDim,
-                    fontSize = 11.sp,
-                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 6.dp),
-                )
+                val liveBrand = app.automotion.ui.home.AutoMotionUiSlots.liveBrand
+                if (liveBrand.showBrandCredit && liveBrand.brandCredit.isNotBlank()) {
+                    Text(
+                        liveBrand.brandCredit,
+                        color = Am.HomeDim,
+                        fontSize = 11.sp,
+                        modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 6.dp),
+                    )
+                }
             }
         }
     }

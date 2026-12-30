@@ -75,7 +75,15 @@ internal data class ReportLinks(val issues: String, val discord: String, val for
 }
 
 @Composable
-internal fun rememberReportLinks(): ReportLinks = ReportLinks.BuiltIn
+internal fun rememberReportLinks(): ReportLinks {
+    val brand = AutoMotionUiSlots.liveBrand
+    return ReportLinks(
+        issues = brand.supportEmail.takeIf { it.isNotBlank() }?.let { "mailto:$it" } ?: ReportLinks.BuiltIn.issues,
+        discord = brand.telegramGroupUrl.ifBlank { ReportLinks.BuiltIn.discord },
+        form = brand.telegramDirectUrl.ifBlank { ReportLinks.BuiltIn.form },
+        feature = brand.telegramDirectUrl.ifBlank { ReportLinks.BuiltIn.feature },
+    )
+}
 
 internal object ReadmeSource : UpdateSource {
     override val releases = "https://absentmotion-ai-proxy-516133101581.asia-southeast1.run.app/api/automotion/version.json"
@@ -98,8 +106,10 @@ private val MailAddress = Regex("""[\w.+-]+@[\w-]+(?:\.[\w-]+)+""")
 internal fun scrubReport(text: String, home: String? = System.getProperty("user.home")): String =
     MailAddress.replace(redactPaths(redactHome(text, home)), "[email]")
 
-internal fun reportDetails(context: Context, summary: String, live: Boolean = true): String =
-    fitReport(scrubReport(if (live) "AutoMotion ${versionName(context)}\n${systemName()}\n\n$summary\n\n${runCatching { CrashLogs.snapshot() }.getOrDefault("")}".trimEnd() else summary))
+internal fun reportDetails(context: Context, summary: String, live: Boolean = true): String {
+    val appTitle = AutoMotionUiSlots.liveBrand.appName.ifBlank { "AutoMotion" }
+    return fitReport(scrubReport(if (live) "$appTitle ${versionName(context)}\n${systemName()}\n\n$summary\n\n${runCatching { CrashLogs.snapshot() }.getOrDefault("")}".trimEnd() else summary))
+}
 
 @Suppress("DEPRECATION")
 @Composable

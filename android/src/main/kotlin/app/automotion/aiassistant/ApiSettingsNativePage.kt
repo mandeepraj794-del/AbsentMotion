@@ -61,6 +61,7 @@ fun ApiSettingsNativePage(
     val provider = controller.selectedProvider
     var confirmSignOut by remember { mutableStateOf(false) }
     var openAdminCenter by remember { mutableStateOf(false) }
+    var openCustomizationStudio by remember { mutableStateOf(false) }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         controller.permRevision++
@@ -259,6 +260,9 @@ fun ApiSettingsNativePage(
                         }
                         NativeButton("Open Admin Control Center", primary = true) {
                             openAdminCenter = true
+                        }
+                        NativeButton("Open App Customization Studio") {
+                            openCustomizationStudio = true
                         }
                     }
                 }
@@ -654,12 +658,15 @@ fun ApiSettingsNativePage(
                     permLauncher.launch(allPermissions())
                 }
             }
-            Text(
-                AutoMotionLinks.BRAND_CREDIT,
-                color = Am.HomeDim,
-                fontSize = 11.sp,
-                modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp),
-            )
+            val liveBrand = app.automotion.ui.home.AutoMotionUiSlots.liveBrand
+            if (liveBrand.showBrandCredit && liveBrand.brandCredit.isNotBlank()) {
+                Text(
+                    liveBrand.brandCredit,
+                    color = Am.HomeDim,
+                    fontSize = 11.sp,
+                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp),
+                )
+            }
         }
     }
 
@@ -667,7 +674,18 @@ fun ApiSettingsNativePage(
         AdminControlCenterDialog(
             controller = controller,
             onOpenAiSettings = { openAdminCenter = false },
+            onOpenCustomizationStudio = {
+                openAdminCenter = false
+                openCustomizationStudio = true
+            },
             onClose = { openAdminCenter = false },
+        )
+    }
+
+    if (openCustomizationStudio) {
+        app.automotion.adminstudio.AdminCustomizationStudioDialog(
+            controller = controller,
+            onClose = { openCustomizationStudio = false },
         )
     }
 

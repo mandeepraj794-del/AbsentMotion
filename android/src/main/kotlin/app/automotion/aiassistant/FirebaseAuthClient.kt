@@ -225,13 +225,13 @@ class FirebaseAuthClient(
                         if (sendErr == null) {
                             sentMs = nowMs
                             sessionStore.recordVerificationSent(refreshed.email.ifBlank { cleanEmail }, sentMs)
-                            sendNote = "Verification email sent to ${refreshed.email.ifBlank { cleanEmail }}. Check your inbox (and Spam/Junk folder), click the link, then tap 'I Have Verified — Continue'."
+                            sendNote = "Verification email sent to ${refreshed.email.ifBlank { cleanEmail }}. Check your Primary Inbox, click the link, then tap 'I Have Verified — Continue'."
                         } else {
-                            sendNote = "Email not verified yet. Open the verification link sent to ${refreshed.email.ifBlank { cleanEmail }} (check Spam/Junk too), then tap 'I Have Verified — Continue'."
+                            sendNote = "Email not verified yet. Open the verification link sent to ${refreshed.email.ifBlank { cleanEmail }} in your Primary Inbox, then tap 'I Have Verified — Continue'."
                         }
                     } else {
                         val waitSec = ((COOLDOWN_MS - (nowMs - lastSentMs)) / 1000L).coerceAtLeast(1L)
-                        sendNote = "Email not verified yet. A verification link was recently sent to ${refreshed.email.ifBlank { cleanEmail }} (resend in ${waitSec}s). Check Inbox / Spam."
+                        sendNote = "Email not verified yet. A verification link was recently sent to ${refreshed.email.ifBlank { cleanEmail }} (resend in ${waitSec}s). Check your Primary Inbox."
                     }
                     val pending = PendingEmailVerification(
                         email = refreshed.email.ifBlank { cleanEmail },
@@ -306,7 +306,7 @@ class FirebaseAuthClient(
                 sessionStore.savePendingVerification(pending)
                 AuthActionOutcome.VerificationRequired(
                     pending = pending,
-                    notice = "Verification link sent to $targetEmail. Open your Gmail / email inbox (check Spam/Junk folder too), click the link, then return here.",
+                    notice = "Verification link sent to $targetEmail. Open Gmail / your email Primary Inbox, tap the link, then return here.",
                 )
             }.recoverCatching { err ->
                 throw normalizeFailure(err)
@@ -541,7 +541,7 @@ class FirebaseAuthClient(
                     "https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${FirebaseAuthConfig.FIREBASE_WEB_API_KEY}",
                     body,
                 )
-                "Password reset link sent to $cleanEmail. Check your inbox (and spam folder)."
+                "Password reset link sent to $cleanEmail. Check your Primary Inbox."
             }.recoverCatching { err ->
                 throw normalizeFailure(err)
             }

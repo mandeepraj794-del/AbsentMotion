@@ -187,6 +187,7 @@ class MainActivity : ComponentActivity() {
     private var deskSheet by mutableStateOf<DeskSheet?>(null)
     private var openSettingsToApiTick by mutableIntStateOf(0)
     private var openAdminPanel by mutableStateOf(false)
+    private var openCustomizationStudio by mutableStateOf(false)
     private var displayScaleRevision by mutableIntStateOf(0)
     private var pendingAutoMotionUpdate by mutableStateOf<app.automotion.aiassistant.AutoMotionVersionInfo?>(null)
     private var pendingAuthHandoffCode by mutableStateOf<String?>(null)
@@ -310,8 +311,19 @@ class MainActivity : ComponentActivity() {
                     .onFailure { err -> Toast.makeText(ctx, err.message ?: "Unable to check updates.", Toast.LENGTH_SHORT).show() }
             }
         }
+        app.automotion.adminstudio.BrandStudioStore.applyToRuntime(
+            applicationContext,
+            app.automotion.adminstudio.BrandStudioStore.loadLocal(applicationContext),
+            persist = false,
+        )
+        lifecycleScope.launch {
+            app.automotion.adminstudio.BrandStudioStore.syncPublicBrandConfig(applicationContext)
+        }
         app.automotion.ui.home.AutoMotionUiSlots.adminControlRow = {
             app.automotion.aiassistant.AdminControlRowCard(aiAssistant) { openAdminPanel = true }
+        }
+        app.automotion.ui.home.AutoMotionUiSlots.adminStudioRow = {
+            app.automotion.adminstudio.SettingsStudioEntryCard(aiAssistant) { openCustomizationStudio = true }
         }
         app.automotion.ui.home.AutoMotionUiSlots.homeAdminBar = {
             app.automotion.aiassistant.HomeAdminModeBar(aiAssistant) { openAdminPanel = true }
@@ -591,7 +603,17 @@ class MainActivity : ComponentActivity() {
                             openSettingsToApiTick++
                             deskSheet = DeskSheet.Settings
                         },
+                        onOpenCustomizationStudio = {
+                            openAdminPanel = false
+                            openCustomizationStudio = true
+                        },
                         onClose = { openAdminPanel = false },
+                    )
+                }
+                if (openCustomizationStudio) {
+                    app.automotion.adminstudio.AdminCustomizationStudioDialog(
+                        controller = aiAssistant,
+                        onClose = { openCustomizationStudio = false },
                     )
                 }
                 app.automotion.aiassistant.AiAssistantOverlayHost(aiAssistant)
@@ -1278,6 +1300,7 @@ class MainActivity : ComponentActivity() {
         app.automotion.ui.home.AutoMotionUiSlots.openUrl = null
         app.automotion.ui.home.AutoMotionUiSlots.checkUpdateAction = null
         app.automotion.ui.home.AutoMotionUiSlots.adminControlRow = null
+        app.automotion.ui.home.AutoMotionUiSlots.adminStudioRow = null
         app.automotion.ui.home.AutoMotionUiSlots.homeAdminBar = null
     }
 

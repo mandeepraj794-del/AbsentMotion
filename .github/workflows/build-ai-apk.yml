@@ -2,6 +2,23 @@ name: build-ai-apk
 
 on:
   workflow_dispatch:
+    inputs:
+      app_id:
+        description: "Optional Android package ID override (e.g. app.automotion)"
+        required: false
+        default: "app.automotion"
+      app_label:
+        description: "Optional launcher display name override"
+        required: false
+        default: "AutoMotion"
+      version_code:
+        description: "Optional integer versionCode override (leave blank for version.properties)"
+        required: false
+        default: ""
+      version_name:
+        description: "Optional versionName override (leave blank for version.properties)"
+        required: false
+        default: ""
   push:
     branches:
       - ai-assistant
@@ -74,9 +91,19 @@ jobs:
             mv /tmp/skia_cached_out third_party/skia/out/android-arm64-compat
           fi
       - name: Build compat release APK
+        env:
+          AM_APP_ID: ${{ github.event.inputs.app_id }}
+          AM_APP_LABEL: ${{ github.event.inputs.app_label }}
+          AM_VER_CODE: ${{ github.event.inputs.version_code }}
+          AM_VER_NAME: ${{ github.event.inputs.version_name }}
         run: |
           set -o pipefail
-          ./gradlew :app:assembleCompatRelease --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log
+          EXTRA_ARGS=""
+          if [ -n "$AM_APP_ID" ]; then EXTRA_ARGS="$EXTRA_ARGS -PamAppId=$AM_APP_ID"; fi
+          if [ -n "$AM_APP_LABEL" ]; then EXTRA_ARGS="$EXTRA_ARGS -PamAppLabel=$AM_APP_LABEL"; fi
+          if [ -n "$AM_VER_CODE" ]; then EXTRA_ARGS="$EXTRA_ARGS -PamVersionCode=$AM_VER_CODE"; fi
+          if [ -n "$AM_VER_NAME" ]; then EXTRA_ARGS="$EXTRA_ARGS -PamVersionName=$AM_VER_NAME"; fi
+          ./gradlew :app:assembleCompatRelease --no-daemon --stacktrace $EXTRA_ARGS 2>&1 | tee /tmp/gradle.log
       - name: Publish failure log to ci-output branch
         if: failure()
         env:
@@ -110,9 +137,11 @@ jobs:
           AM_KEY_ALIAS: ${{ secrets.AM_KEY_ALIAS }}
           AM_KEYSTORE_PASSWORD: ${{ secrets.AM_KEYSTORE_PASSWORD }}
           AM_KEY_PASSWORD: ${{ secrets.AM_KEY_PASSWORD }}
+          AM_APP_ID: ${{ github.event.inputs.app_id }}
         run: |
           UNSIGNED=$(ls android/build/outputs/apk/compat/release/*.apk | head -n 1)
-          python3 tools/apk_check.py --unsigned "$UNSIGNED"
+          PKG="${AM_APP_ID:-app.automotion}"
+          python3 tools/apk_check.py --unsigned --package "$PKG" "$UNSIGNED"
           OUT="android/build/outputs/apk/compat/release/AutoMotion-AI.apk"
           if [ -z "$AM_RELEASE_KEYSTORE_B64" ]; then
             echo "ERROR: AM_RELEASE_KEYSTORE_B64 secret is missing"

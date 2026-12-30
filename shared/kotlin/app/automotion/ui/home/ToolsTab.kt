@@ -421,6 +421,7 @@ private fun ToolCard(
 private fun ToolsFooter() {
     val context = LocalContext.current
     val links = LocalUriHandler.current
+    val brand = AutoMotionUiSlots.liveBrand
     val youtube = "YouTube"
     val telegram = "Telegram Community"
     val contact = "Direct Telegram"
@@ -428,7 +429,11 @@ private fun ToolsFooter() {
     val style = TextLinkStyles(style = SpanStyle(color = Am.Navy, textDecoration = TextDecoration.Underline))
     val text = buildAnnotatedString {
         append(message)
-        listOf(youtube to YOUTUBE, telegram to TELEGRAM_GROUP, contact to TELEGRAM_DIRECT).forEach { (label, url) ->
+        listOf(
+            youtube to brand.youtubeUrl.ifBlank { YOUTUBE },
+            telegram to brand.telegramGroupUrl.ifBlank { TELEGRAM_GROUP },
+            contact to brand.telegramDirectUrl.ifBlank { TELEGRAM_DIRECT },
+        ).forEach { (label, url) ->
             val start = message.indexOf(label)
             if (start >= 0) addLink(
                 LinkAnnotation.Clickable(url, style) {

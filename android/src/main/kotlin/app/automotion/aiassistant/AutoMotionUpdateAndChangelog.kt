@@ -227,7 +227,8 @@ fun AutoMotionWhatsNewDialog(onClose: () -> Unit) {
                         .padding(16.dp),
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("AutoMotion v${info.versionName}", color = Am.HomeInk, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        val brand = app.automotion.ui.home.AutoMotionUiSlots.liveBrand
+                        Text("${brand.appName} v${info.versionName}", color = Am.HomeInk, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         Text(sourceLabel, color = Am.HomeAccent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     }
                 }
@@ -268,12 +269,15 @@ fun AutoMotionWhatsNewDialog(onClose: () -> Unit) {
                     }
                 }
 
-                Text(
-                    AutoMotionLinks.BRAND_CREDIT,
-                    color = Am.HomeDim,
-                    fontSize = 12.sp,
-                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 8.dp),
-                )
+                val liveBrand = app.automotion.ui.home.AutoMotionUiSlots.liveBrand
+                if (liveBrand.showBrandCredit && liveBrand.brandCredit.isNotBlank()) {
+                    Text(
+                        liveBrand.brandCredit,
+                        color = Am.HomeDim,
+                        fontSize = 12.sp,
+                        modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 8.dp),
+                    )
+                }
             }
         }
     }
@@ -282,13 +286,14 @@ fun AutoMotionWhatsNewDialog(onClose: () -> Unit) {
 @Composable
 fun AutoMotionUpdatePrompt(info: AutoMotionVersionInfo, onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val brandName = app.automotion.ui.home.AutoMotionUiSlots.liveBrand.appName
     val newer = info.versionCode > BuildConfig.VERSION_CODE
     AlertDialog(
         onDismissRequest = { if (!info.forceUpdate) onDismiss() },
         containerColor = Am.Card,
         title = {
             Text(
-                if (newer) "AutoMotion ${info.versionName} Available" else "Up to Date",
+                if (newer) "$brandName ${info.versionName} Available" else "Up to Date",
                 color = Am.HomeInk,
                 fontWeight = FontWeight.Bold,
             )
@@ -297,9 +302,9 @@ fun AutoMotionUpdatePrompt(info: AutoMotionVersionInfo, onDismiss: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     if (newer) {
-                        "A new AutoMotion update (v${info.versionName}, build ${info.versionCode}) is available from your official server."
+                        "A new $brandName update (v${info.versionName}, build ${info.versionCode}) is available from your official server."
                     } else {
-                        "You are running the latest AutoMotion version (${BuildConfig.VERSION_NAME})."
+                        "You are running the latest $brandName version (${BuildConfig.VERSION_NAME})."
                     },
                     color = Am.HomeDim,
                     fontSize = 13.sp,

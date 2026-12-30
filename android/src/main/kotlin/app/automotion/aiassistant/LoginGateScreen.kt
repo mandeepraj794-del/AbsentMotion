@@ -187,10 +187,11 @@ fun LoginGateScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            val liveBrand = app.automotion.ui.home.AutoMotionUiSlots.liveBrand
             AppLogo(72.dp)
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    AutoMotionLinks.BRAND_NAME,
+                    liveBrand.appName,
                     color = Am.HomeInk,
                     fontSize = 26.sp,
                     fontWeight = FontWeight.Bold,
@@ -245,7 +246,7 @@ fun LoginGateScreen(
                         )
                     }
                     Text(
-                        "1. Open Gmail (or your email app) and check your Inbox as well as the Spam / Junk folder.\n2. Tap the verification link inside the email.\n3. Return here and tap 'I Have Verified — Continue'.",
+                        "1. Open Gmail (or your email app) and check your Primary Inbox for the verification email from ${liveBrand.appName}.\n2. Tap the verification link inside the email.\n3. Return here and tap 'I Have Verified — Continue'.",
                         color = Am.HomeDim,
                         fontSize = 12.sp,
                         lineHeight = 18.sp,
@@ -323,7 +324,7 @@ fun LoginGateScreen(
                                         loading = false
                                         res.onSuccess { updated ->
                                             pendingVerification = updated
-                                            statusText = "Verification link re-sent to ${updated.email}. Check Inbox and Spam/Junk."
+                                            statusText = "Verification link re-sent to ${updated.email}. Check your Primary Inbox."
                                             statusIsError = false
                                         }.onFailure { err ->
                                             statusText = err.message ?: "Could not resend verification email."
@@ -541,13 +542,16 @@ fun LoginGateScreen(
                 }
             }
 
-            Text(
-                AutoMotionLinks.BRAND_CREDIT,
-                color = Am.HomeDim,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.Center,
-            )
+            val footerBrand = app.automotion.ui.home.AutoMotionUiSlots.liveBrand
+            if (footerBrand.showBrandCredit && footerBrand.brandCredit.isNotBlank()) {
+                Text(
+                    footerBrand.brandCredit,
+                    color = Am.HomeDim,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
 }
