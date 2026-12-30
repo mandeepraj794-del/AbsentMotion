@@ -22,6 +22,7 @@ data class AuthUserSession(
     val serverOpenAiReady: Boolean,
     val serverClaudeReady: Boolean,
     val role: String = "user",
+    val emailVerified: Boolean = false,
 ) {
     val isServerVerifiedAdmin: Boolean
         get() = role == "admin" && authProvider == "admin_code"
@@ -37,28 +38,58 @@ data class AuthUserSession(
 class AuthSessionStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    fun isSignedIn(): Boolean =
-        prefs.getString(KEY_UID, "").orEmpty().isNotBlank() &&
-            (prefs.getString(KEY_REFRESH_ENC, "").orEmpty().isNotBlank() ||
-                (prefs.getString(KEY_AUTH_PROVIDER, "").orEmpty() == "admin_code" &&
-                    prefs.getString(KEY_ID_ENC, "").orEmpty().isNotBlank() &&
-                    System.currentTimeMillis() < prefs.getLong(KEY_EXPIRES_AT, 0L)))
+    private fun readVerifiedSeal(): SealedProfile? {
+        val raw = decrypt(KEY_SEAL_ENC) ?: return null
+        val parts = raw.split("\n")
+        if (parts.size != 5) return null
+        val uid = parts[0]
+        val email = parts[1]
+        val provider = parts[2]
+        val role = parts[3]
+        val verified = parts[4] == "true"
+        if (uid.isBlank() || provider.isBlank() || !verified) return null
+        return SealedProfile(uid, email, provider, role, verified)
+    }
+
+    fun isSignedIn(): Boolean {
+        val uid = prefs.getString(KEY_UID, "").orEmpty()
+        if (uid.isBlank()) return false
+        val seal = readVerifiedSeal() ?: run {
+            clear()
+            return false
+        }
+        val storedEmail = prefs.getString(KEY_EMAIL, "").orEmpty()
+        val storedProvider = prefs.getString(KEY_AUTH_PROVIDER, "").orEmpty()
+        val storedRole = prefs.getString(KEY_ROLE, "user").orEmpty().ifBlank { "user" }
+        val storedVerified = prefs.getBoolean(KEY_EMAIL_VERIFIED, false)
+        if (seal.uid != uid || seal.email != storedEmail || seal.provider != storedProvider || seal.role != storedRole || !storedVerified) {
+            clear()
+            return false
+        }
+        val hasToken = prefs.getString(KEY_REFRESH_ENC, "").orEmpty().isNotBlank() ||
+            (seal.provider == "admin_code" &&
+                prefs.getString(KEY_ID_ENC, "").orEmpty().isNotBlank() &&
+                System.currentTimeMillis() < prefs.getLong(KEY_EXPIRES_AT, 0L))
+        if (!hasToken) return false
+        return true
+    }
 
     fun currentSession(): AuthUserSession? {
-        val uid = prefs.getString(KEY_UID, "").orEmpty()
-        if (uid.isBlank() || !isSignedIn()) return null
+        if (!isSignedIn()) return null
+        val seal = readVerifiedSeal() ?: return null
         return AuthUserSession(
-            uid = uid,
-            email = prefs.getString(KEY_EMAIL, "").orEmpty(),
+            uid = seal.uid,
+            email = seal.email,
             displayName = prefs.getString(KEY_DISPLAY_NAME, "").orEmpty(),
-            authProvider = prefs.getString(KEY_AUTH_PROVIDER, "").orEmpty(),
+            authProvider = seal.provider,
             apiKeyPrefix = prefs.getString(KEY_PROXY_PREFIX, "").orEmpty(),
             dailyUsed = prefs.getInt(KEY_DAILY_USED, 0),
             dailyLimit = prefs.getInt(KEY_DAILY_LIMIT, 100),
             serverGeminiReady = prefs.getBoolean(KEY_SRV_GEMINI, false),
             serverOpenAiReady = prefs.getBoolean(KEY_SRV_OPENAI, false),
             serverClaudeReady = prefs.getBoolean(KEY_SRV_CLAUDE, false),
-            role = prefs.getString(KEY_ROLE, "user").orEmpty().ifBlank { "user" },
+            role = seal.role,
+            emailVerified = seal.verified,
         )
     }
 
@@ -92,19 +123,27 @@ class AuthSessionStore(context: Context) {
         serverOpenAiReady: Boolean = prefs.getBoolean(KEY_SRV_OPENAI, false),
         serverClaudeReady: Boolean = prefs.getBoolean(KEY_SRV_CLAUDE, false),
         role: String = "user",
+        emailVerified: Boolean = true,
     ) {
+        val cleanUid = uid.replace("\n", "")
+        val cleanEmail = email.replace("\n", "")
+        val cleanProvider = authProvider.replace("\n", "")
+        val cleanRole = role.replace("\n", "").ifBlank { "user" }
+        val sealPayload = "$cleanUid\n$cleanEmail\n$cleanProvider\n$cleanRole\n$emailVerified"
         prefs.edit()
-            .putString(KEY_UID, uid)
-            .putString(KEY_EMAIL, email)
+            .putString(KEY_UID, cleanUid)
+            .putString(KEY_EMAIL, cleanEmail)
             .putString(KEY_DISPLAY_NAME, displayName)
-            .putString(KEY_AUTH_PROVIDER, authProvider)
+            .putString(KEY_AUTH_PROVIDER, cleanProvider)
             .putString(KEY_PROXY_PREFIX, apiKeyPrefix)
             .putInt(KEY_DAILY_USED, dailyUsed)
             .putInt(KEY_DAILY_LIMIT, dailyLimit)
             .putBoolean(KEY_SRV_GEMINI, serverGeminiReady)
             .putBoolean(KEY_SRV_OPENAI, serverOpenAiReady)
             .putBoolean(KEY_SRV_CLAUDE, serverClaudeReady)
-            .putString(KEY_ROLE, role)
+            .putString(KEY_ROLE, cleanRole)
+            .putBoolean(KEY_EMAIL_VERIFIED, emailVerified)
+            .putString(KEY_SEAL_ENC, encrypt(sealPayload))
             .apply()
     }
 
@@ -167,6 +206,14 @@ class AuthSessionStore(context: Context) {
         return gen.generateKey()
     }
 
+    private data class SealedProfile(
+        val uid: String,
+        val email: String,
+        val provider: String,
+        val role: String,
+        val verified: Boolean,
+    )
+
     private companion object {
         const val PREFS_NAME = "am_ai_auth_session"
         const val KEY_UID = "uid"
@@ -184,6 +231,8 @@ class AuthSessionStore(context: Context) {
         const val KEY_SRV_OPENAI = "srv_openai_ready"
         const val KEY_SRV_CLAUDE = "srv_claude_ready"
         const val KEY_ROLE = "verified_role"
+        const val KEY_EMAIL_VERIFIED = "email_verified"
+        const val KEY_SEAL_ENC = "profile_seal_enc"
         const val KEYSTORE_PROVIDER = "AndroidKeyStore"
         const val KEY_ALIAS = "absentmotion_auth_aes"
         const val TRANSFORMATION = "AES/GCM/NoPadding"

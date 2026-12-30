@@ -190,7 +190,9 @@ class AiAssistantController(val host: AiAssistantHost) {
                 accountStatus = "Synced (${updated.email}) • ${updated.dailyUsed}/${updated.dailyLimit} used today"
             }
         }.onFailure { err ->
-            if (!silent) {
+            if (err is SecurityRejectionException || SecurityGuard.isCompromised(host.appContext)) {
+                signOut()
+            } else if (!silent) {
                 accountStatus = err.message ?: "Account sync failed."
             }
         }

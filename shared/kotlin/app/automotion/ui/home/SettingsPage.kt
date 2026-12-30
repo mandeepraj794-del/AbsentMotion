@@ -88,6 +88,7 @@ private val iconPaths = mapOf(
     "alert" to "M12 8v5M12 16h.01 M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",
     "bulb" to "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z",
     "chat" to "M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z",
+    "telegram" to "M21 5L2 12l6.5 2.2L17 8l-6.5 7.5L17 20l4-15z M8.5 14.2v5.3l3-2.6",
     "flag" to "M5 21V4M5 4h11l-2 4 2 4H5",
 )
 
@@ -255,6 +256,7 @@ object AutoMotionUiSlots {
     var openUrl: ((app.automotion.platform.Context, String) -> Unit)? = null
     var adminControlRow: (@Composable () -> Unit)? = null
     var homeAdminBar: (@Composable () -> Unit)? = null
+    var physicalSmallestWidthDp: () -> Int = { 400 }
 }
 
 @Composable
@@ -371,7 +373,7 @@ private fun SupportCard(onCrashLogs: () -> Unit, onPrivacy: () -> Unit, onAbout:
     val rows = listOf(
         Triple("flag", R.string.settings_report_issue, Color(0xFFE5484D)) to { openLink(TELEGRAM_DIRECT) },
         Triple("bulb", R.string.settings_suggest_feature, Color(0xFFE0A100)) to { openLink(TELEGRAM_DIRECT) },
-        Triple("chat", R.string.join_discord, Color(0xFF229ED9)) to { openLink(TELEGRAM_GROUP) },
+        Triple("telegram", R.string.join_discord, Color(0xFF229ED9)) to { openLink(TELEGRAM_GROUP) },
         Triple("alert", R.string.crash_logs, Color(0xFF8A8F98)) to onCrashLogs,
     )
     SettingsBubble {

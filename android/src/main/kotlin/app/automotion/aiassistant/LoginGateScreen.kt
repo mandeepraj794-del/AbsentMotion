@@ -1,6 +1,7 @@
 package app.automotion.aiassistant
 
 import android.app.Activity
+import android.content.Intent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,6 +31,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,8 +56,12 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.automotion.ui.adaptive.AppLogo
 import app.automotion.ui.theme.Am
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -72,6 +79,43 @@ fun LoginGateScreen(
     var loading by remember { mutableStateOf(false) }
     var statusText by remember { mutableStateOf("") }
     var statusIsError by remember { mutableStateOf(false) }
+    var pendingVerification by remember { mutableStateOf<PendingEmailVerification?>(null) }
+    var resendCooldownSec by remember { mutableIntStateOf(0) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    LaunchedEffect(pendingVerification?.sentAtEpochMs) {
+        val sentAt = pendingVerification?.sentAtEpochMs ?: return@LaunchedEffect
+        val elapsedSec = ((System.currentTimeMillis() - sentAt) / 1000L).toInt().coerceAtLeast(0)
+        resendCooldownSec = (45 - elapsedSec).coerceAtLeast(0)
+        while (resendCooldownSec > 0) {
+            delay(1000L)
+            resendCooldownSec--
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, pendingVerification) {
+        val pending = pendingVerification
+        if (pending == null) {
+            onDispose { }
+        } else {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME && !loading) {
+                    scope.launch {
+                        loading = true
+                        val res = authClient.completeVerifiedSignIn(pending, silent = true)
+                        loading = false
+                        res.onSuccess { session ->
+                            pendingVerification = null
+                            onAuthenticated(session)
+                        }
+                    }
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -99,7 +143,11 @@ fun LoginGateScreen(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    "Log in with Email or Google to open your workspace.",
+                    if (pendingVerification != null) {
+                        "Verify your email address to activate your workspace."
+                    } else {
+                        "Log in with Email or Google to open your workspace."
+                    },
                     color = Am.HomeDim,
                     fontSize = 13.sp,
                     textAlign = TextAlign.Center,
@@ -115,151 +163,300 @@ fun LoginGateScreen(
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Am.HomeBg)
-                        .padding(4.dp),
-                ) {
-                    ModeTab("Log In", tab == 0, Modifier.weight(1f)) {
-                        tab = 0
-                        statusText = ""
-                    }
-                    ModeTab("Sign Up", tab == 1, Modifier.weight(1f)) {
-                        tab = 1
-                        statusText = ""
-                    }
-                }
-
-                if (tab == 1) {
-                    LoginInput(
-                        value = nameText,
-                        hint = "Full name",
-                        onChange = { nameText = it },
+                val pending = pendingVerification
+                if (pending != null) {
+                    Text(
+                        "Email Verification Required",
+                        color = Am.HomeInk,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
                     )
-                }
-                LoginInput(
-                    value = emailText,
-                    hint = "Email address",
-                    keyboardType = KeyboardType.Email,
-                    onChange = { emailText = it },
-                )
-                LoginInput(
-                    value = passwordText,
-                    hint = if (tab == 1) "Password (min 6 characters)" else "Password",
-                    password = !showPassword,
-                    keyboardType = KeyboardType.Password,
-                    trailingLabel = if (showPassword) "Hide" else "Show",
-                    onTrailingClick = { showPassword = !showPassword },
-                    onChange = { passwordText = it },
-                )
-                if (tab == 0) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Text(
+                        "Verification link sent to:",
+                        color = Am.HomeDim,
+                        fontSize = 12.sp,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Am.HomeBg)
+                            .border(1.dp, Am.HomeAccent.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
                         Text(
-                            "Forgot password?",
+                            pending.email,
                             color = Am.HomeAccent,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.clickable(enabled = !loading) {
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    Text(
+                        "1. Open Gmail (or your email app) and check Inbox / Spam.\n2. Tap the verification link in the email.\n3. Return here and tap 'I've Verified — Continue'.",
+                        color = Am.HomeDim,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (loading) Am.HomeLine else Am.HomeAccent)
+                            .clickable(enabled = !loading) {
                                 loading = true
                                 statusText = ""
+                                statusIsError = false
                                 scope.launch {
-                                    val res = authClient.sendPasswordReset(emailText)
+                                    val res = authClient.completeVerifiedSignIn(pending, silent = false)
                                     loading = false
-                                    res.onSuccess { msg ->
-                                        statusText = msg
-                                        statusIsError = false
+                                    res.onSuccess { session ->
+                                        pendingVerification = null
+                                        onAuthenticated(session)
                                     }.onFailure { err ->
-                                        statusText = err.message ?: "Could not send reset email."
+                                        statusText = err.message ?: "Email not verified yet."
                                         statusIsError = true
                                     }
                                 }
                             },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (loading) {
+                            CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+                        } else {
+                            Text(
+                                "I've Verified — Continue",
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Am.HomeBg)
+                                .border(1.dp, Am.HomeLine.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
+                                .clickable { openEmailInboxApp(activity) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("Open Email App", color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Am.HomeBg)
+                                .border(1.dp, Am.HomeLine.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
+                                .clickable(enabled = !loading && resendCooldownSec == 0) {
+                                    loading = true
+                                    statusText = ""
+                                    scope.launch {
+                                        val res = authClient.resendVerificationEmail(pending)
+                                        loading = false
+                                        res.onSuccess { updated ->
+                                            pendingVerification = updated
+                                            statusText = "Verification link re-sent to ${updated.email}."
+                                            statusIsError = false
+                                        }.onFailure { err ->
+                                            statusText = err.message ?: "Could not resend verification email."
+                                            statusIsError = true
+                                        }
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                if (resendCooldownSec > 0) "Resend (${resendCooldownSec}s)" else "Resend Link",
+                                color = if (resendCooldownSec > 0) Am.HomeDim else Am.HomeAccent,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !loading) {
+                                pendingVerification = null
+                                statusText = ""
+                                statusIsError = false
+                            }
+                            .padding(vertical = 4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "Use a different email / Back to Log In",
+                            color = Am.HomeDim,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
                         )
                     }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (loading) Am.HomeLine else Am.HomeAccent)
-                        .clickable(enabled = !loading) {
-                            loading = true
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Am.HomeBg)
+                            .padding(4.dp),
+                    ) {
+                        ModeTab("Log In", tab == 0, Modifier.weight(1f)) {
+                            tab = 0
                             statusText = ""
-                            statusIsError = false
-                            scope.launch {
-                                val res = if (tab == 1) {
-                                    authClient.signUpWithEmail(emailText, passwordText, nameText)
-                                } else {
-                                    authClient.signInWithEmail(emailText, passwordText)
-                                }
-                                loading = false
-                                res.onSuccess { session -> onAuthenticated(session) }
-                                    .onFailure { err ->
+                        }
+                        ModeTab("Sign Up", tab == 1, Modifier.weight(1f)) {
+                            tab = 1
+                            statusText = ""
+                        }
+                    }
+
+                    if (tab == 1) {
+                        LoginInput(
+                            value = nameText,
+                            hint = "Full name",
+                            onChange = { nameText = it },
+                        )
+                    }
+                    LoginInput(
+                        value = emailText,
+                        hint = "Email address",
+                        keyboardType = KeyboardType.Email,
+                        onChange = { emailText = it },
+                    )
+                    LoginInput(
+                        value = passwordText,
+                        hint = if (tab == 1) "Password (min 6 characters)" else "Password",
+                        password = !showPassword,
+                        keyboardType = KeyboardType.Password,
+                        trailingLabel = if (showPassword) "Hide" else "Show",
+                        onTrailingClick = { showPassword = !showPassword },
+                        onChange = { passwordText = it },
+                    )
+                    if (tab == 0) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            Text(
+                                "Forgot password?",
+                                color = Am.HomeAccent,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.clickable(enabled = !loading) {
+                                    loading = true
+                                    statusText = ""
+                                    scope.launch {
+                                        val res = authClient.sendPasswordReset(emailText)
+                                        loading = false
+                                        res.onSuccess { msg ->
+                                            statusText = msg
+                                            statusIsError = false
+                                        }.onFailure { err ->
+                                            statusText = err.message ?: "Could not send reset email."
+                                            statusIsError = true
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (loading) Am.HomeLine else Am.HomeAccent)
+                            .clickable(enabled = !loading) {
+                                loading = true
+                                statusText = ""
+                                statusIsError = false
+                                scope.launch {
+                                    val res = if (tab == 1) {
+                                        authClient.signUpWithEmail(emailText, passwordText, nameText)
+                                    } else {
+                                        authClient.signInWithEmail(emailText, passwordText)
+                                    }
+                                    loading = false
+                                    res.onSuccess { outcome ->
+                                        when (outcome) {
+                                            is AuthActionOutcome.Authenticated -> onAuthenticated(outcome.session)
+                                            is AuthActionOutcome.VerificationRequired -> {
+                                                pendingVerification = outcome.pending
+                                                statusText = outcome.notice
+                                                statusIsError = false
+                                            }
+                                        }
+                                    }.onFailure { err ->
                                         statusText = err.message ?: "Log in failed."
                                         statusIsError = true
                                     }
-                            }
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (loading) {
-                        CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-                    } else {
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (loading) {
+                            CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+                        } else {
+                            Text(
+                                if (tab == 1) "Create Account & Verify Email" else "Log In",
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(Modifier.weight(1f).height(1.dp).background(Am.HomeLine.copy(alpha = 0.55f)))
+                        Text("OR", color = Am.HomeDim, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Box(Modifier.weight(1f).height(1.dp).background(Am.HomeLine.copy(alpha = 0.55f)))
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White)
+                            .border(1.dp, Color(0xFFDADCE0), RoundedCornerShape(14.dp))
+                            .clickable(enabled = !loading) {
+                                loading = true
+                                statusText = ""
+                                statusIsError = false
+                                scope.launch {
+                                    val res = authClient.signInWithGoogle(activity)
+                                    loading = false
+                                    res.onSuccess { session -> onAuthenticated(session) }
+                                        .onFailure { err ->
+                                            statusText = err.message ?: "Google Sign-In failed."
+                                            statusIsError = true
+                                        }
+                                }
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        GoogleBadgeIcon(Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
                         Text(
-                            if (tab == 1) "Create Account & Continue" else "Log In",
-                            color = Color.White,
+                            "Continue with Google",
+                            color = Color(0xFF1F2937),
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Box(Modifier.weight(1f).height(1.dp).background(Am.HomeLine.copy(alpha = 0.55f)))
-                    Text("OR", color = Am.HomeDim, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Box(Modifier.weight(1f).height(1.dp).background(Am.HomeLine.copy(alpha = 0.55f)))
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color.White)
-                        .border(1.dp, Color(0xFFDADCE0), RoundedCornerShape(14.dp))
-                        .clickable(enabled = !loading) {
-                            loading = true
-                            statusText = ""
-                            statusIsError = false
-                            scope.launch {
-                                val res = authClient.signInWithGoogle(activity)
-                                loading = false
-                                res.onSuccess { session -> onAuthenticated(session) }
-                                    .onFailure { err ->
-                                        statusText = err.message ?: "Google Sign-In failed."
-                                        statusIsError = true
-                                    }
-                            }
-                        },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    GoogleBadgeIcon(Modifier.size(20.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        "Continue with Google",
-                        color = Color(0xFF1F2937),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
                 }
 
                 if (statusText.isNotBlank()) {
@@ -289,6 +486,15 @@ fun LoginGateScreen(
             )
         }
     }
+}
+
+private fun openEmailInboxApp(activity: Activity) {
+    val gmailIntent = activity.packageManager.getLaunchIntentForPackage("com.google.android.gm")
+    if (gmailIntent != null && runCatching { activity.startActivity(gmailIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) {
+        return
+    }
+    val emailApp = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_EMAIL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { activity.startActivity(emailApp) }
 }
 
 @Composable

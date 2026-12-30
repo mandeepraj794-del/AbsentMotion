@@ -174,7 +174,7 @@ internal fun AboutPage(
             Link("Official Support Email", "mailto:$SUPPORT_EMAIL")
             Spacer(Modifier.height(20.dp))
             Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
-                BrandButton("Instagram", HomeIcons.ChevronRight, InstagramPink, INSTAGRAM, Modifier.weight(1f))
+                BrandButton("Instagram", HomeIcons.Instagram, InstagramPink, INSTAGRAM, Modifier.weight(1f))
                 BrandButton("YouTube", HomeIcons.YouTube, YouTubeRed, YOUTUBE, Modifier.weight(1f))
             }
             Spacer(Modifier.height(18.dp))
@@ -198,7 +198,7 @@ private val YouTubeRed = androidx.compose.ui.graphics.Color(0xFFE60000)
 
 @Composable
 internal fun DiscordButton(modifier: Modifier = Modifier) =
-    BrandButton("Join Telegram Community", HomeIcons.ChevronRight, TelegramBlue, TELEGRAM_GROUP, modifier.fillMaxWidth())
+    BrandButton("Join Telegram Community", HomeIcons.Telegram, TelegramBlue, TELEGRAM_GROUP, modifier.fillMaxWidth())
 
 @Composable
 private fun BrandButton(label: String, icon: ImageVector, color: androidx.compose.ui.graphics.Color, url: String, modifier: Modifier) {

@@ -312,6 +312,9 @@ class MainActivity : ComponentActivity() {
         app.automotion.ui.home.AutoMotionUiSlots.homeAdminBar = {
             app.automotion.aiassistant.HomeAdminModeBar(aiAssistant) { openAdminPanel = true }
         }
+        app.automotion.ui.home.AutoMotionUiSlots.physicalSmallestWidthDp = {
+            app.automotion.aiassistant.DisplayScaleManager.defaultSmallestWidthDp()
+        }
         crashSaver = RecoveryHandler.install(recovery) { editor?.let { it.projectId to it.project } }
         val reopen = savedInstanceState?.getString(OPEN_PROJECT)
         lifecycleScope.launch {
@@ -1139,7 +1142,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun followScreenSize(config: Configuration) {
-        val tablet = isTablet(config.smallestScreenWidthDp)
+        val physicalDp = app.automotion.aiassistant.DisplayScaleManager.defaultSmallestWidthDp()
+        val tablet = isTablet(minOf(physicalDp, config.smallestScreenWidthDp).takeIf { physicalDp >= 600 } ?: physicalDp)
         val free = app.automotion.platform.Peripherals.landscapeFree(isInMultiWindowMode, tablet, settings.allowLandscape)
         val wanted = if (free) ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         if (requestedOrientation != wanted) requestedOrientation = wanted

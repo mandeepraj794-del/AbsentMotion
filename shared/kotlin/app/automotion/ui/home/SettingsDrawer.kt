@@ -320,7 +320,8 @@ internal fun CustomizationAppearanceRows(settings: AppSettings) {
 @Composable
 internal fun CustomizationBehaviorRows(settings: AppSettings) {
     SwitchRow(stringResource(R.string.settings_scrim_closes), settings.scrimCloses, enabled = true) { settings.scrimCloses = it }
-    if (!DESK && !app.automotion.ui.editor.LocalTablet.current) {
+    val physicalTablet = app.automotion.ui.editor.isTablet(AutoMotionUiSlots.physicalSmallestWidthDp())
+    if (!DESK && (!physicalTablet || !app.automotion.ui.editor.LocalTablet.current)) {
         Divider(16.dp)
         SwitchRow(stringResource(R.string.settings_allow_landscape), settings.allowLandscape, enabled = true) { settings.allowLandscape = it }
     }

@@ -32,6 +32,25 @@ data class FirebaseTokenBundle(
     val expiresAtEpochMs: Long,
 )
 
+data class PendingEmailVerification(
+    val email: String,
+    val displayName: String,
+    val idToken: String,
+    val refreshToken: String,
+    val expiresAtEpochMs: Long,
+    val sentAtEpochMs: Long,
+)
+
+sealed interface AuthActionOutcome {
+    data class Authenticated(val session: AuthUserSession) : AuthActionOutcome
+    data class VerificationRequired(
+        val pending: PendingEmailVerification,
+        val notice: String,
+    ) : AuthActionOutcome
+}
+
+class SecurityRejectionException(message: String) : IllegalStateException(message)
+
 data class AccountSyncPayload(
     val uid: String,
     val email: String,
@@ -44,6 +63,7 @@ data class AccountSyncPayload(
     val serverOpenAiReady: Boolean,
     val serverClaudeReady: Boolean,
     val role: String = "user",
+    val emailVerified: Boolean = true,
 )
 
 data class AdminUserSummary(
@@ -77,6 +97,9 @@ class FirebaseAuthClient(
     private val credentialManager by lazy { CredentialManager.create(context) }
 
     suspend fun signInWithGoogle(activity: Activity): Result<AuthUserSession> {
+        if (SecurityGuard.isCompromised(context)) {
+            return Result.failure(SecurityRejectionException("App integrity verification failed."))
+        }
         if (!GeminiErrorMapper.isNetworkConnected(context)) {
             return Result.failure(IllegalStateException("No internet connection. Please connect and try again."))
         }
@@ -111,15 +134,22 @@ class FirebaseAuthClient(
         return withContext(Dispatchers.IO) {
             runCatching {
                 val bundle = exchangeGoogleIdToken(googleIdToken)
+                val verified = lookupEmailVerified(bundle.idToken)
+                if (!verified) {
+                    throw SecurityRejectionException("Google account email is not verified.")
+                }
                 finishSignIn(bundle)
             }
         }
     }
 
-    suspend fun signInWithEmail(email: String, password: String): Result<AuthUserSession> {
+    suspend fun signInWithEmail(email: String, password: String): Result<AuthActionOutcome> {
         val cleanEmail = email.trim()
         if (cleanEmail.isEmpty() || password.isEmpty()) {
             return Result.failure(IllegalArgumentException("Enter both your email address and password."))
+        }
+        if (SecurityGuard.isCompromised(context)) {
+            return Result.failure(SecurityRejectionException("App integrity verification failed."))
         }
         if (!GeminiErrorMapper.isNetworkConnected(context)) {
             return Result.failure(IllegalStateException("No internet connection. Please connect and try again."))
@@ -136,22 +166,149 @@ class FirebaseAuthClient(
                     body,
                 )
                 val bundle = parseAuthBundle(JSONObject(raw), "password")
-                finishSignIn(bundle)
+                val verified = lookupEmailVerified(bundle.idToken)
+                if (verified) {
+                    AuthActionOutcome.Authenticated(finishSignIn(bundle))
+                } else {
+                    val sendErr = runCatching { sendVerificationEmail(bundle.idToken) }.exceptionOrNull()
+                    val notice = if (sendErr != null) {
+                        "Your email is not verified yet. Open the verification link previously sent to ${bundle.email}, then tap 'I've Verified — Continue'."
+                    } else {
+                        "Verification required! We sent a verification link to ${bundle.email}. Open Gmail, tap the link, and return here."
+                    }
+                    AuthActionOutcome.VerificationRequired(
+                        pending = PendingEmailVerification(
+                            email = bundle.email.ifBlank { cleanEmail },
+                            displayName = bundle.displayName,
+                            idToken = bundle.idToken,
+                            refreshToken = bundle.refreshToken,
+                            expiresAtEpochMs = bundle.expiresAtEpochMs,
+                            sentAtEpochMs = System.currentTimeMillis(),
+                        ),
+                        notice = notice,
+                    )
+                }
             }
             if (primaryAttempt.isSuccess) return@withContext primaryAttempt
 
             val primaryErr = primaryAttempt.exceptionOrNull() ?: IllegalStateException("Incorrect email or password.")
-            if (!SecurityGuard.isCompromised(context)) {
+            if (!cleanEmail.contains("@") && !SecurityGuard.isCompromised(context)) {
                 val certHash = SecurityGuard.currentCertSha256(context)
                 val backendRes = runCatching { verifyRemoteSession(cleanEmail, password, certHash) }
                 val adminSession = backendRes.getOrNull()
-                if (adminSession != null) return@withContext Result.success(adminSession)
+                if (adminSession != null) {
+                    return@withContext Result.success(AuthActionOutcome.Authenticated(adminSession))
+                }
                 val backendErr = backendRes.exceptionOrNull()
                 if (backendErr is RateLimitAuthException) {
                     return@withContext Result.failure(IllegalStateException(backendErr.message))
                 }
             }
             Result.failure(primaryErr)
+        }
+    }
+
+    suspend fun signUpWithEmail(email: String, password: String, displayName: String): Result<AuthActionOutcome> {
+        val cleanEmail = email.trim()
+        val cleanName = displayName.trim()
+        if (cleanEmail.isEmpty() || !cleanEmail.contains("@") || !cleanEmail.substringAfter("@").contains(".")) {
+            return Result.failure(IllegalArgumentException("Enter a valid email address."))
+        }
+        if (password.length < 6) {
+            return Result.failure(IllegalArgumentException("Password must be at least 6 characters."))
+        }
+        if (SecurityGuard.isCompromised(context)) {
+            return Result.failure(SecurityRejectionException("App integrity verification failed."))
+        }
+        if (!GeminiErrorMapper.isNetworkConnected(context)) {
+            return Result.failure(IllegalStateException("No internet connection. Please connect and try again."))
+        }
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val body = JSONObject()
+                    .put("email", cleanEmail)
+                    .put("password", password)
+                    .put("returnSecureToken", true)
+                    .toString()
+                val raw = postJson(
+                    "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${FirebaseAuthConfig.FIREBASE_WEB_API_KEY}",
+                    body,
+                )
+                var bundle = parseAuthBundle(JSONObject(raw), "password")
+                if (cleanName.isNotEmpty()) {
+                    runCatching {
+                        val upd = JSONObject()
+                            .put("idToken", bundle.idToken)
+                            .put("displayName", cleanName)
+                            .put("returnSecureToken", false)
+                            .toString()
+                        postJson(
+                            "https://identitytoolkit.googleapis.com/v1/accounts:update?key=${FirebaseAuthConfig.FIREBASE_WEB_API_KEY}",
+                            upd,
+                        )
+                    }
+                    bundle = bundle.copy(displayName = cleanName)
+                }
+                sendVerificationEmail(bundle.idToken)
+                AuthActionOutcome.VerificationRequired(
+                    pending = PendingEmailVerification(
+                        email = bundle.email.ifBlank { cleanEmail },
+                        displayName = bundle.displayName,
+                        idToken = bundle.idToken,
+                        refreshToken = bundle.refreshToken,
+                        expiresAtEpochMs = bundle.expiresAtEpochMs,
+                        sentAtEpochMs = System.currentTimeMillis(),
+                    ),
+                    notice = "Verification link sent to $cleanEmail. Open Gmail (check Spam/Promotions too), tap the link, and return here.",
+                )
+            }
+        }
+    }
+
+    suspend fun resendVerificationEmail(pending: PendingEmailVerification): Result<PendingEmailVerification> {
+        if (!GeminiErrorMapper.isNetworkConnected(context)) {
+            return Result.failure(IllegalStateException("No internet connection."))
+        }
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val refreshed = refreshPendingToken(pending)
+                sendVerificationEmail(refreshed.idToken)
+                refreshed.copy(sentAtEpochMs = System.currentTimeMillis())
+            }
+        }
+    }
+
+    suspend fun completeVerifiedSignIn(
+        pending: PendingEmailVerification,
+        silent: Boolean = false,
+    ): Result<AuthUserSession> {
+        if (SecurityGuard.isCompromised(context)) {
+            return Result.failure(SecurityRejectionException("App integrity verification failed."))
+        }
+        if (!GeminiErrorMapper.isNetworkConnected(context)) {
+            return Result.failure(IllegalStateException("No internet connection."))
+        }
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val fresh = refreshPendingToken(pending)
+                val verified = lookupEmailVerified(fresh.idToken)
+                if (!verified) {
+                    if (silent) throw IllegalStateException("pending")
+                    throw IllegalStateException(
+                        "Email (${pending.email}) is not verified yet. Open the verification link sent to your inbox, then tap 'I've Verified — Continue'.",
+                    )
+                }
+                val bundle = FirebaseTokenBundle(
+                    uid = extractUidOrThrow(fresh.idToken),
+                    email = fresh.email,
+                    displayName = fresh.displayName,
+                    authProvider = "password",
+                    idToken = fresh.idToken,
+                    refreshToken = fresh.refreshToken,
+                    expiresAtEpochMs = fresh.expiresAtEpochMs,
+                )
+                finishSignIn(bundle)
+            }
         }
     }
 
@@ -210,63 +367,11 @@ class FirebaseAuthClient(
                 serverOpenAiReady = providers?.optJSONObject("openai")?.optBoolean("configured", false) == true,
                 serverClaudeReady = providers?.optJSONObject("claude")?.optBoolean("configured", false) == true,
                 role = role,
+                emailVerified = true,
             )
             return sessionStore.currentSession()
         } finally {
             conn.disconnect()
-        }
-    }
-
-    suspend fun signUpWithEmail(email: String, password: String, displayName: String): Result<AuthUserSession> {
-        val cleanEmail = email.trim()
-        val cleanName = displayName.trim()
-        if (cleanEmail.isEmpty() || !cleanEmail.contains("@")) {
-            return Result.failure(IllegalArgumentException("Enter a valid email address."))
-        }
-        if (password.length < 6) {
-            return Result.failure(IllegalArgumentException("Password must be at least 6 characters."))
-        }
-        if (!GeminiErrorMapper.isNetworkConnected(context)) {
-            return Result.failure(IllegalStateException("No internet connection. Please connect and try again."))
-        }
-        return withContext(Dispatchers.IO) {
-            runCatching {
-                val body = JSONObject()
-                    .put("email", cleanEmail)
-                    .put("password", password)
-                    .put("returnSecureToken", true)
-                    .toString()
-                val raw = postJson(
-                    "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${FirebaseAuthConfig.FIREBASE_WEB_API_KEY}",
-                    body,
-                )
-                var bundle = parseAuthBundle(JSONObject(raw), "password")
-                if (cleanName.isNotEmpty()) {
-                    runCatching {
-                        val upd = JSONObject()
-                            .put("idToken", bundle.idToken)
-                            .put("displayName", cleanName)
-                            .put("returnSecureToken", false)
-                            .toString()
-                        postJson(
-                            "https://identitytoolkit.googleapis.com/v1/accounts:update?key=${FirebaseAuthConfig.FIREBASE_WEB_API_KEY}",
-                            upd,
-                        )
-                    }
-                    bundle = bundle.copy(displayName = cleanName)
-                }
-                runCatching {
-                    val verify = JSONObject()
-                        .put("requestType", "VERIFY_EMAIL")
-                        .put("idToken", bundle.idToken)
-                        .toString()
-                    postJson(
-                        "https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${FirebaseAuthConfig.FIREBASE_WEB_API_KEY}",
-                        verify,
-                    )
-                }
-                finishSignIn(bundle)
-            }
         }
     }
 
@@ -417,33 +522,50 @@ class FirebaseAuthClient(
     }
 
     suspend fun syncAccount(reissueKey: Boolean = false): Result<AuthUserSession> {
+        if (SecurityGuard.isCompromised(context)) {
+            sessionStore.clear()
+            return Result.failure(SecurityRejectionException("App integrity verification failed."))
+        }
         if (!GeminiErrorMapper.isNetworkConnected(context)) {
             return Result.failure(IllegalStateException("No internet connection."))
         }
         return withContext(Dispatchers.IO) {
             runCatching {
-                val idToken = getValidIdToken() ?: throw IllegalStateException("Please sign in again.")
+                val idToken = getValidIdToken() ?: throw SecurityRejectionException("Please sign in again.")
                 val payload = callAccountEndpoint(
                     url = "${FirebaseAuthConfig.PROXY_BASE_URL}/v1/account/sync",
                     idToken = idToken,
-                    jsonBody = JSONObject().put("reissue", reissueKey || sessionStore.proxyApiKey().isNullOrBlank()).toString(),
+                    jsonBody = JSONObject()
+                        .put("reissue", reissueKey || sessionStore.proxyApiKey().isNullOrBlank())
+                        .put("cert_sha256", SecurityGuard.currentCertSha256(context))
+                        .toString(),
                 )
+                if (!payload.emailVerified) {
+                    sessionStore.clear()
+                    throw SecurityRejectionException("Email verification required.")
+                }
                 applySyncPayload(payload)
             }
         }
     }
 
     suspend fun rotateAccountKey(): Result<AuthUserSession> {
+        if (SecurityGuard.isCompromised(context)) {
+            sessionStore.clear()
+            return Result.failure(SecurityRejectionException("App integrity verification failed."))
+        }
         if (!GeminiErrorMapper.isNetworkConnected(context)) {
             return Result.failure(IllegalStateException("No internet connection."))
         }
         return withContext(Dispatchers.IO) {
             runCatching {
-                val idToken = getValidIdToken() ?: throw IllegalStateException("Please sign in again.")
+                val idToken = getValidIdToken() ?: throw SecurityRejectionException("Please sign in again.")
                 val payload = callAccountEndpoint(
                     url = "${FirebaseAuthConfig.PROXY_BASE_URL}/v1/account/rotate-key",
                     idToken = idToken,
-                    jsonBody = "{}",
+                    jsonBody = JSONObject()
+                        .put("cert_sha256", SecurityGuard.currentCertSha256(context))
+                        .toString(),
                 )
                 applySyncPayload(payload)
             }
@@ -477,37 +599,84 @@ class FirebaseAuthClient(
         }.getOrNull() ?: cached
     }
 
-    private fun finishSignIn(bundle: FirebaseTokenBundle): AuthUserSession {
-        sessionStore.saveTokens(bundle.idToken, bundle.refreshToken, bundle.expiresAtEpochMs)
-        sessionStore.saveProfile(
-            uid = bundle.uid,
-            email = bundle.email,
-            displayName = bundle.displayName,
-            authProvider = bundle.authProvider,
+    private fun refreshPendingToken(pending: PendingEmailVerification): PendingEmailVerification {
+        if (pending.refreshToken.isBlank()) return pending
+        return runCatching {
+            val form = "grant_type=refresh_token&refresh_token=" + URLEncoder.encode(pending.refreshToken, "UTF-8")
+            val raw = postForm(
+                "https://securetoken.googleapis.com/v1/token?key=${FirebaseAuthConfig.FIREBASE_WEB_API_KEY}",
+                form,
+            )
+            val obj = JSONObject(raw)
+            val nextId = obj.getString("id_token")
+            val nextRefresh = obj.optString("refresh_token", pending.refreshToken)
+            val expiresSec = obj.optString("expires_in", "3600").toLongOrNull() ?: 3600L
+            pending.copy(
+                idToken = nextId,
+                refreshToken = nextRefresh,
+                expiresAtEpochMs = System.currentTimeMillis() + expiresSec * 1000L,
+            )
+        }.getOrDefault(pending)
+    }
+
+    private fun lookupEmailVerified(idToken: String): Boolean {
+        val raw = postJson(
+            "https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${FirebaseAuthConfig.FIREBASE_WEB_API_KEY}",
+            JSONObject().put("idToken", idToken).toString(),
         )
-        val syncTry = runCatching {
+        val users = JSONObject(raw).optJSONArray("users") ?: return false
+        if (users.length() == 0) return false
+        return users.getJSONObject(0).optBoolean("emailVerified", false)
+    }
+
+    private fun extractUidOrThrow(idToken: String): String {
+        val raw = postJson(
+            "https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${FirebaseAuthConfig.FIREBASE_WEB_API_KEY}",
+            JSONObject().put("idToken", idToken).toString(),
+        )
+        val users = JSONObject(raw).optJSONArray("users")
+        val uid = if (users != null && users.length() > 0) users.getJSONObject(0).optString("localId", "") else ""
+        if (uid.isBlank()) throw SecurityRejectionException("Account verification could not confirm user ID.")
+        return uid
+    }
+
+    private fun sendVerificationEmail(idToken: String) {
+        val body = JSONObject()
+            .put("requestType", "VERIFY_EMAIL")
+            .put("idToken", idToken)
+            .toString()
+        postJson(
+            "https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${FirebaseAuthConfig.FIREBASE_WEB_API_KEY}",
+            body,
+        )
+    }
+
+    private fun finishSignIn(bundle: FirebaseTokenBundle): AuthUserSession {
+        if (SecurityGuard.isCompromised(context)) {
+            sessionStore.clear()
+            throw SecurityRejectionException("App integrity verification failed.")
+        }
+        val certHash = SecurityGuard.currentCertSha256(context)
+        val syncResult = runCatching {
             val needsKey = sessionStore.proxyApiKey().isNullOrBlank()
-            val payload = callAccountEndpoint(
+            callAccountEndpoint(
                 url = "${FirebaseAuthConfig.PROXY_BASE_URL}/v1/account/sync",
                 idToken = bundle.idToken,
-                jsonBody = JSONObject().put("reissue", needsKey).toString(),
+                jsonBody = JSONObject()
+                    .put("reissue", needsKey)
+                    .put("cert_sha256", certHash)
+                    .toString(),
             )
-            applySyncPayload(payload, bundle.authProvider, bundle.displayName)
+        }.getOrElse { err ->
+            sessionStore.clear()
+            throw err
         }
-        return syncTry.getOrElse {
-            sessionStore.currentSession() ?: AuthUserSession(
-                uid = bundle.uid,
-                email = bundle.email,
-                displayName = bundle.displayName,
-                authProvider = bundle.authProvider,
-                apiKeyPrefix = "",
-                dailyUsed = 0,
-                dailyLimit = 100,
-                serverGeminiReady = false,
-                serverOpenAiReady = false,
-                serverClaudeReady = false,
-            )
+        if (!syncResult.emailVerified) {
+            sessionStore.clear()
+            throw SecurityRejectionException("Email verification is required before signing in.")
         }
+        sessionStore.saveTokens(bundle.idToken, bundle.refreshToken, bundle.expiresAtEpochMs)
+        return applySyncPayload(syncResult, bundle.authProvider, bundle.displayName)
     }
 
     private fun applySyncPayload(
@@ -536,6 +705,7 @@ class FirebaseAuthClient(
             serverOpenAiReady = payload.serverOpenAiReady,
             serverClaudeReady = payload.serverClaudeReady,
             role = finalRole,
+            emailVerified = payload.emailVerified,
         )
         return sessionStore.currentSession()!!
     }
@@ -588,7 +758,10 @@ class FirebaseAuthClient(
             val body = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use(BufferedReader::readText) }.orEmpty()
             if (code !in 200..299) {
                 val msg = runCatching { JSONObject(body).optString("message") }.getOrNull().orEmpty()
-                    .ifBlank { "Account sync failed (HTTP $code)." }
+                    .ifBlank { "Account verification failed (HTTP $code)." }
+                if (code == 401 || code == 403) {
+                    throw SecurityRejectionException(msg)
+                }
                 throw IllegalStateException(msg)
             }
             val obj = JSONObject(body)
@@ -605,6 +778,7 @@ class FirebaseAuthClient(
                 serverOpenAiReady = providers?.optJSONObject("openai")?.optBoolean("configured", false) == true,
                 serverClaudeReady = providers?.optJSONObject("claude")?.optBoolean("configured", false) == true,
                 role = obj.optString("role", "user"),
+                emailVerified = obj.optBoolean("emailVerified", false),
             )
         } finally {
             conn.disconnect()
