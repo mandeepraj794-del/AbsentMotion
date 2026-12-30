@@ -52,6 +52,8 @@ sealed interface AuthActionOutcome {
 
 class SecurityRejectionException(message: String) : IllegalStateException(message)
 
+class ExpiredSessionException(message: String) : IllegalStateException(message)
+
 data class AccountSyncPayload(
     val uid: String,
     val email: String,
@@ -182,19 +184,35 @@ class FirebaseAuthClient(
             }
 
             runCatching {
-                val body = JSONObject()
-                    .put("email", cleanEmail)
-                    .put("password", password)
-                    .put("returnSecureToken", true)
-                    .toString()
-                val raw = postJson(
-                    "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FirebaseAuthConfig.FIREBASE_WEB_API_KEY}",
-                    body,
-                )
+                var raw = runCatching {
+                    postJson(
+                        "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FirebaseAuthConfig.FIREBASE_WEB_API_KEY}",
+                        JSONObject()
+                            .put("email", cleanEmail)
+                            .put("password", password)
+                            .put("returnSecureToken", true)
+                            .toString(),
+                    )
+                }.getOrElse { err ->
+                    val trimmed = password.trim()
+                    if (trimmed.isNotEmpty() && trimmed != password) {
+                        postJson(
+                            "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FirebaseAuthConfig.FIREBASE_WEB_API_KEY}",
+                            JSONObject()
+                                .put("email", cleanEmail)
+                                .put("password", trimmed)
+                                .put("returnSecureToken", true)
+                                .toString(),
+                        )
+                    } else {
+                        throw err
+                    }
+                }
                 val bundle = parseAuthBundle(JSONObject(raw), "password")
                 val refreshed = refreshBundleTokens(bundle)
                 val verified = lookupEmailVerified(refreshed.idToken)
                 if (verified) {
+                    sessionStore.clearPendingVerification()
                     AuthActionOutcome.Authenticated(finishSignIn(refreshed))
                 } else {
                     val nowMs = System.currentTimeMillis()
@@ -333,8 +351,15 @@ class FirebaseAuthClient(
         }
         return withContext(Dispatchers.IO) {
             runCatching {
-                val fresh = refreshPendingToken(pending)
-                val verified = lookupEmailVerified(fresh.idToken)
+                val fresh = refreshPendingTokenStrict(pending)
+                val verified = runCatching { lookupEmailVerified(fresh.idToken) }.getOrElse { err ->
+                    val msg = err.message.orEmpty()
+                    if (msg.contains("expired", ignoreCase = true) || msg.contains("INVALID_ID_TOKEN") || msg.contains("USER_NOT_FOUND")) {
+                        sessionStore.clearPendingVerification()
+                        throw ExpiredSessionException("Session expired after an account or password update. Please Log In with your password.")
+                    }
+                    throw err
+                }
                 if (!verified) {
                     if (silent) throw IllegalStateException("pending")
                     throw IllegalStateException("Email not verified yet. Please click the verification link in your inbox.")
@@ -348,9 +373,88 @@ class FirebaseAuthClient(
                     refreshToken = fresh.refreshToken,
                     expiresAtEpochMs = fresh.expiresAtEpochMs,
                 )
+                sessionStore.clearPendingVerification()
                 finishSignIn(bundle)
             }.recoverCatching { err ->
                 if (silent && err.message == "pending") throw err
+                throw normalizeFailure(err)
+            }
+        }
+    }
+
+    suspend fun redeemAuthHandoff(code: String): Result<AuthUserSession> {
+        val cleanCode = code.trim().lowercase()
+        if (cleanCode.isBlank()) {
+            return Result.failure(IllegalArgumentException("Missing login handoff code."))
+        }
+        if (SecurityGuard.isCompromised(context)) {
+            return Result.failure(SecurityRejectionException("App integrity verification failed."))
+        }
+        if (!GeminiErrorMapper.isNetworkConnected(context)) {
+            return Result.failure(IllegalStateException("No internet connection. Please connect and try again."))
+        }
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val certHash = SecurityGuard.currentCertSha256(context)
+                val url = "${FirebaseAuthConfig.PROXY_BASE_URL.trimEnd('/')}/api/auth/handoff"
+                val jsonBody = JSONObject()
+                    .put("code", cleanCode)
+                    .put("cert_sha256", certHash)
+                    .toString()
+                val conn = (URI(url).toURL().openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 8_000
+                    readTimeout = 15_000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                    setRequestProperty("Accept", "application/json")
+                }
+                try {
+                    OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use {
+                        it.write(jsonBody)
+                        it.flush()
+                    }
+                    val respCode = conn.responseCode
+                    val stream = if (respCode in 200..299) conn.inputStream else conn.errorStream
+                    val text = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use(BufferedReader::readText) }.orEmpty()
+                    if (respCode !in 200..299) {
+                        val msg = runCatching { JSONObject(text).optString("message") }.getOrNull().orEmpty()
+                            .ifBlank { "Auto-login link expired (HTTP $respCode). Log in with your new password." }
+                        if (respCode == 401 || respCode == 403) {
+                            throw SecurityRejectionException(msg)
+                        }
+                        throw IllegalStateException(msg)
+                    }
+                    val obj = JSONObject(text)
+                    val idToken = obj.getString("idToken")
+                    val refreshToken = obj.getString("refreshToken")
+                    val expiresAt = obj.optLong("expiresAtEpochMs", System.currentTimeMillis() + 3_600_000L)
+                    val syncObj = obj.getJSONObject("sync")
+                    val providers = syncObj.optJSONObject("providers")
+                    val payload = AccountSyncPayload(
+                        uid = syncObj.optString("uid", ""),
+                        email = syncObj.optString("email", ""),
+                        displayName = syncObj.optString("displayName", ""),
+                        apiKey = syncObj.optString("apiKey", "").takeIf { it.isNotBlank() && it != "null" },
+                        apiKeyPrefix = syncObj.optString("apiKeyPrefix", ""),
+                        dailyUsed = syncObj.optInt("dailyUsed", 0),
+                        dailyLimit = syncObj.optInt("dailyLimit", 100),
+                        serverGeminiReady = providers?.optJSONObject("gemini")?.optBoolean("configured", false) == true,
+                        serverOpenAiReady = providers?.optJSONObject("openai")?.optBoolean("configured", false) == true,
+                        serverClaudeReady = providers?.optJSONObject("claude")?.optBoolean("configured", false) == true,
+                        role = syncObj.optString("role", "user"),
+                        emailVerified = syncObj.optBoolean("emailVerified", false),
+                    )
+                    if (!payload.emailVerified) {
+                        throw SecurityRejectionException("Email verification is required.")
+                    }
+                    sessionStore.clearPendingVerification()
+                    sessionStore.saveTokens(idToken, refreshToken, expiresAt)
+                    applySyncPayload(payload, fallbackProvider = "password")
+                } finally {
+                    conn.disconnect()
+                }
+            }.recoverCatching { err ->
                 throw normalizeFailure(err)
             }
         }
@@ -711,6 +815,40 @@ class FirebaseAuthClient(
         }.getOrDefault(pending)
     }
 
+    private fun refreshPendingTokenStrict(pending: PendingEmailVerification): PendingEmailVerification {
+        if (pending.refreshToken.isBlank()) return pending
+        val form = "grant_type=refresh_token&refresh_token=" + URLEncoder.encode(pending.refreshToken, "UTF-8")
+        val raw = runCatching {
+            postForm(
+                "https://securetoken.googleapis.com/v1/token?key=${FirebaseAuthConfig.FIREBASE_WEB_API_KEY}",
+                form,
+            )
+        }.getOrElse { err ->
+            if (err is IOException) throw err
+            val msg = err.message.orEmpty()
+            if (msg.contains("TOKEN_EXPIRED", ignoreCase = true) ||
+                msg.contains("INVALID_REFRESH_TOKEN", ignoreCase = true) ||
+                msg.contains("USER_TOKEN_EXPIRED", ignoreCase = true) ||
+                msg.contains("USER_DISABLED", ignoreCase = true) ||
+                msg.contains("USER_NOT_FOUND", ignoreCase = true) ||
+                msg.contains("expired", ignoreCase = true)
+            ) {
+                sessionStore.clearPendingVerification()
+                throw ExpiredSessionException("Session expired after password or account update. Please Log In with your new password.")
+            }
+            return pending
+        }
+        val obj = JSONObject(raw)
+        val nextId = obj.getString("id_token")
+        val nextRefresh = obj.optString("refresh_token", pending.refreshToken)
+        val expiresSec = obj.optString("expires_in", "3600").toLongOrNull() ?: 3600L
+        return pending.copy(
+            idToken = nextId,
+            refreshToken = nextRefresh,
+            expiresAtEpochMs = System.currentTimeMillis() + expiresSec * 1000L,
+        )
+    }
+
     private fun lookupEmailVerified(idToken: String): Boolean {
         val raw = postJson(
             "https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${FirebaseAuthConfig.FIREBASE_WEB_API_KEY}",
@@ -949,6 +1087,7 @@ class FirebaseAuthClient(
             "TOO_MANY_ATTEMPTS_TRY_LATER", "QUOTA_EXCEEDED" -> "Too many requests. Please wait a minute and try again."
             "OPERATION_NOT_ALLOWED" -> "Email/Password sign-in is disabled in Firebase Console."
             "CREDENTIAL_TOO_OLD_LOGIN_AGAIN" -> "Please log in again with your password."
+            "TOKEN_EXPIRED", "USER_TOKEN_EXPIRED", "INVALID_REFRESH_TOKEN", "INVALID_ID_TOKEN" -> "Session expired. Please Log In again."
             "INVALID_IDP_RESPONSE", "INVALID_CREDENTIAL" -> "Google Sign-In verification failed. Try again."
             else -> if (fbCode.isNotBlank()) fbCode else "Authentication error (HTTP $code)."
         }

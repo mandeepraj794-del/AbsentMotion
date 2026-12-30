@@ -189,6 +189,10 @@ class MainActivity : ComponentActivity() {
     private var openAdminPanel by mutableStateOf(false)
     private var displayScaleRevision by mutableIntStateOf(0)
     private var pendingAutoMotionUpdate by mutableStateOf<app.automotion.aiassistant.AutoMotionVersionInfo?>(null)
+    private var pendingAuthHandoffCode by mutableStateOf<String?>(null)
+    private var authGateNotice by mutableStateOf("")
+    private var authGateIsError by mutableStateOf(false)
+    private var authVerifyTriggerTick by mutableIntStateOf(0)
     private val deskMenu = object : app.automotion.desk.DeskMenuHost {
         override val context: Context get() = this@MainActivity
         override val editor: EditorState? get() = this@MainActivity.editor
@@ -376,7 +380,10 @@ class MainActivity : ComponentActivity() {
         whatsNew = null
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Am.HomeBg.toArgb()))
         importShared()
-        if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) receiveAlightLink(intent)
+        if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
+            receiveAlightLink(intent)
+            handleAuthDeepLink(intent)
+        }
         setContent {
             app.automotion.aiassistant.DisplayScaleManager.ProvideDisplayScale(displayScaleRevision) {
             app.automotion.ui.theme.ThemeFadeHost { app.automotion.ui.theme.UiFontHost(settings) {
@@ -395,6 +402,21 @@ class MainActivity : ComponentActivity() {
             val homePress = remember(Am.PressHome, softPress) { PressIndication(Am.PressHome, soft = softPress) }
             val systemHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
             val haptics = remember(systemHaptics) { app.automotion.platform.AppHaptics(applicationContext, systemHaptics) { settings.vibration } }
+            LaunchedEffect(pendingAuthHandoffCode) {
+                val code = pendingAuthHandoffCode ?: return@LaunchedEffect
+                authGateNotice = "Completing password reset login..."
+                authGateIsError = false
+                val res = aiAssistant.redeemResetHandoff(code)
+                pendingAuthHandoffCode = null
+                res.onSuccess { session ->
+                    authGateNotice = ""
+                    authGateIsError = false
+                    Toast.makeText(this@MainActivity, "Password updated & logged in as ${session.email}", Toast.LENGTH_LONG).show()
+                }.onFailure { err ->
+                    authGateNotice = err.message ?: "Could not auto-login. Please log in with your new password."
+                    authGateIsError = true
+                }
+            }
             LaunchedEffect(aiAssistant.isSignedIn, aiAssistant.session?.isServerVerifiedAdmin) {
                 if (aiAssistant.isSignedIn) {
                     if (aiAssistant.session?.isServerVerifiedAdmin == true) {
@@ -415,6 +437,14 @@ class MainActivity : ComponentActivity() {
                     activity = this@MainActivity,
                     authClient = aiAssistant.authClient,
                     onAuthenticated = { session -> aiAssistant.onAuthenticated(session) },
+                    externalNotice = authGateNotice,
+                    externalIsError = authGateIsError,
+                    externalBusy = pendingAuthHandoffCode != null,
+                    verifyTriggerTick = authVerifyTriggerTick,
+                    onClearExternalNotice = {
+                        authGateNotice = ""
+                        authGateIsError = false
+                    },
                 )
             } else CompositionLocalProvider(androidx.compose.ui.platform.LocalHapticFeedback provides haptics, LocalIndication provides if (open == null) homePress else editorPress, LocalDensity provides remember(density, fontScale) { Density(density, fontScale.coerceAtMost(UI_FONT_LIMIT)) }) {
                 val first = firstRun
@@ -1163,6 +1193,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        handleAuthDeepLink(intent)
         if (intent.action == UpdateService.OpenUpdate) Updater.atLaunch(applicationContext, open = true)
         if (BuildConfig.DEBUG && intent.hasExtra("desklayout")) {
             app.automotion.platform.DeskDetect.forced = intent.getBooleanExtra("desklayout", false)
@@ -1171,6 +1202,24 @@ class MainActivity : ComponentActivity() {
         importShared()
         receiveAlightLink(intent)
         TestHooks.newIntent(this, intent)
+    }
+
+    private fun handleAuthDeepLink(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (data.scheme != "automotion") return
+        when (data.host) {
+            "auth-login" -> {
+                val code = data.getQueryParameter("code")?.trim().orEmpty()
+                if (code.isNotEmpty()) {
+                    pendingAuthHandoffCode = code
+                }
+                intent.data = null
+            }
+            "auth-verified" -> {
+                authVerifyTriggerTick++
+                intent.data = null
+            }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

@@ -175,6 +175,12 @@ class AiAssistantController(val host: AiAssistantHost) {
         keyRevision++
     }
 
+    suspend fun redeemResetHandoff(code: String): Result<AuthUserSession> {
+        val res = authClient.redeemAuthHandoff(code)
+        res.onSuccess { newSession -> onAuthenticated(newSession) }
+        return res
+    }
+
     suspend fun refreshAccountSync(silent: Boolean = false) {
         if (!authStore.isSignedIn()) return
         if (!silent) {

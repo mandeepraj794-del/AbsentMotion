@@ -70,6 +70,11 @@ fun LoginGateScreen(
     activity: Activity,
     authClient: FirebaseAuthClient,
     onAuthenticated: (AuthUserSession) -> Unit,
+    externalNotice: String = "",
+    externalIsError: Boolean = false,
+    externalBusy: Boolean = false,
+    verifyTriggerTick: Int = 0,
+    onClearExternalNotice: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     var tab by remember { mutableIntStateOf(0) }
@@ -82,12 +87,46 @@ fun LoginGateScreen(
     var statusIsError by remember { mutableStateOf(false) }
     var pendingVerification by remember { mutableStateOf(authClient.savedPendingVerification()) }
     var resendCooldownSec by remember { mutableIntStateOf(0) }
+    val busyNow = loading || externalBusy
 
     val lifecycleOwner = LocalLifecycleOwner.current
 
     BackHandler(enabled = pendingVerification != null) {
         statusText = "Verify ${pendingVerification?.email.orEmpty()} or tap 'Sign Out / Change Email' below."
         statusIsError = true
+    }
+
+    LaunchedEffect(externalNotice, externalIsError) {
+        if (externalNotice.isNotBlank()) {
+            statusText = externalNotice
+            statusIsError = externalIsError
+        }
+    }
+
+    LaunchedEffect(verifyTriggerTick) {
+        if (verifyTriggerTick > 0) {
+            val pending = pendingVerification
+            if (pending != null && !busyNow) {
+                loading = true
+                val res = authClient.completeVerifiedSignIn(pending, silent = false)
+                loading = false
+                res.onSuccess { session ->
+                    pendingVerification = null
+                    onClearExternalNotice()
+                    onAuthenticated(session)
+                }.onFailure { err ->
+                    if (err is ExpiredSessionException) {
+                        pendingVerification = null
+                        tab = 0
+                    }
+                    statusText = err.message ?: "Email not verified yet."
+                    statusIsError = true
+                }
+            } else if (pending == null) {
+                statusText = "Verified! Log in below to open AutoMotion."
+                statusIsError = false
+            }
+        }
     }
 
     LaunchedEffect(pendingVerification?.sentAtEpochMs) {
@@ -106,14 +145,22 @@ fun LoginGateScreen(
             onDispose { }
         } else {
             val observer = LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_RESUME && !loading) {
+                if (event == Lifecycle.Event.ON_RESUME && !loading && !externalBusy) {
                     scope.launch {
                         loading = true
                         val res = authClient.completeVerifiedSignIn(pending, silent = true)
                         loading = false
                         res.onSuccess { session ->
                             pendingVerification = null
+                            onClearExternalNotice()
                             onAuthenticated(session)
+                        }.onFailure { err ->
+                            if (err is ExpiredSessionException) {
+                                pendingVerification = null
+                                tab = 0
+                                statusText = err.message.orEmpty()
+                                statusIsError = true
+                            }
                         }
                     }
                 }
@@ -209,8 +256,8 @@ fun LoginGateScreen(
                             .fillMaxWidth()
                             .height(48.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (loading) Am.HomeLine else Am.HomeAccent)
-                            .clickable(enabled = !loading) {
+                            .background(if (busyNow) Am.HomeLine else Am.HomeAccent)
+                            .clickable(enabled = !busyNow) {
                                 loading = true
                                 statusText = ""
                                 statusIsError = false
@@ -219,8 +266,13 @@ fun LoginGateScreen(
                                     loading = false
                                     res.onSuccess { session ->
                                         pendingVerification = null
+                                        onClearExternalNotice()
                                         onAuthenticated(session)
                                     }.onFailure { err ->
+                                        if (err is ExpiredSessionException) {
+                                            pendingVerification = null
+                                            tab = 0
+                                        }
                                         statusText = err.message ?: "Email not verified yet. Please click the verification link in your inbox."
                                         statusIsError = true
                                     }
@@ -228,7 +280,7 @@ fun LoginGateScreen(
                             },
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (loading) {
+                        if (busyNow) {
                             CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
                         } else {
                             Text(
