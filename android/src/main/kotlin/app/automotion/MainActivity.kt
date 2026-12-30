@@ -186,6 +186,7 @@ class MainActivity : ComponentActivity() {
     private var deskNewTick by mutableIntStateOf(0)
     private var deskSheet by mutableStateOf<DeskSheet?>(null)
     private var openSettingsToApiTick by mutableIntStateOf(0)
+    private var openAdminPanel by mutableStateOf(false)
     private var pendingAutoMotionUpdate by mutableStateOf<app.automotion.aiassistant.AutoMotionVersionInfo?>(null)
     private val deskMenu = object : app.automotion.desk.DeskMenuHost {
         override val context: Context get() = this@MainActivity
@@ -302,6 +303,44 @@ class MainActivity : ComponentActivity() {
                 val res = app.automotion.aiassistant.AutoMotionUpdater.fetchLatest(ctx)
                 res.onSuccess { info -> pendingAutoMotionUpdate = info }
                     .onFailure { err -> Toast.makeText(ctx, err.message ?: "Unable to check updates.", Toast.LENGTH_SHORT).show() }
+            }
+        }
+        app.automotion.ui.home.AutoMotionUiSlots.adminControlRow = {
+            if (aiAssistant.session?.isServerVerifiedAdmin == true) {
+                Row(
+                    modifier = androidx.compose.foundation.clickable(Modifier
+                        .fillMaxWidth()
+                        .androidx.compose.ui.draw.clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
+                        .background(Color(0xFF7C3AED).copy(alpha = 0.14f))
+                        .androidx.compose.foundation.border(1.dp, Color(0xFF8B5CF6).copy(alpha = 0.55f), androidx.compose.foundation.shape.RoundedCornerShape(18.dp))) {
+                        openAdminPanel = true
+                    }.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Admin Control Center", color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text("Server-verified Admin JWT active", color = Color(0xFFA78BFA), fontSize = 12.sp)
+                    }
+                    Text("ADMIN", color = Color(0xFFA78BFA), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        app.automotion.ui.home.AutoMotionUiSlots.homeAdminBar = {
+            if (aiAssistant.session?.isServerVerifiedAdmin == true) {
+                Row(
+                    modifier = androidx.compose.foundation.clickable(Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .androidx.compose.ui.draw.clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                        .background(Color(0xFF7C3AED).copy(alpha = 0.14f))
+                        .androidx.compose.foundation.border(1.dp, Color(0xFF8B5CF6).copy(alpha = 0.5f), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))) {
+                        openAdminPanel = true
+                    }.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("ADMIN MODE", color = Color(0xFFA78BFA), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("  •  Tap to open Admin Control Center", color = Am.HomeInk, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                }
             }
         }
         crashSaver = RecoveryHandler.install(recovery) { editor?.let { it.projectId to it.project } }
@@ -1196,6 +1235,8 @@ class MainActivity : ComponentActivity() {
         app.automotion.ui.home.AutoMotionUiSlots.whatsNewDialog = null
         app.automotion.ui.home.AutoMotionUiSlots.openUrl = null
         app.automotion.ui.home.AutoMotionUiSlots.checkUpdateAction = null
+        app.automotion.ui.home.AutoMotionUiSlots.adminControlRow = null
+        app.automotion.ui.home.AutoMotionUiSlots.homeAdminBar = null
     }
 
     private fun watchMemory() {

@@ -83,7 +83,7 @@ object AutoMotionUpdater {
                     "Complete AutoMotion rebrand with official AM gradient logo and Powered by Auto Motion credit.",
                     "Added unrestricted per-app Display Scale / Smallest Width (dp) control inside Settings → Customization.",
                     "Added bundled offline Privacy Policy PDF viewer with smooth vertical scroll and pinch-to-zoom.",
-                    "Added Google Sign-In, Email/Password login, and zero-client-storage server-verified Admin Code login.",
+                    "Added Google Sign-In and Email authentication with encrypted key management.",
                 ),
             ),
             ChangelogCategory(

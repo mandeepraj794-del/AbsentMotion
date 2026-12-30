@@ -43,6 +43,31 @@ data class AccountSyncPayload(
     val serverGeminiReady: Boolean,
     val serverOpenAiReady: Boolean,
     val serverClaudeReady: Boolean,
+    val role: String = "user",
+)
+
+data class AdminUserSummary(
+    val uid: String,
+    val email: String,
+    val displayName: String,
+    val provider: String,
+    val dailyUsed: Int,
+    val dailyLimit: Int,
+    val lastLoginAt: String,
+)
+
+data class AdminOverviewPayload(
+    val serverTime: String,
+    val geminiReady: Boolean,
+    val openaiReady: Boolean,
+    val claudeReady: Boolean,
+    val versionCode: Int,
+    val versionName: String,
+    val releaseDate: String,
+    val downloadUrl: String,
+    val forceUpdate: Boolean,
+    val userCount: Int,
+    val recentUsers: List<AdminUserSummary>,
 )
 
 class FirebaseAuthClient(
@@ -100,7 +125,7 @@ class FirebaseAuthClient(
             return Result.failure(IllegalStateException("No internet connection. Please connect and try again."))
         }
         return withContext(Dispatchers.IO) {
-            runCatching {
+            val primaryAttempt = runCatching {
                 val body = JSONObject()
                     .put("email", cleanEmail)
                     .put("password", password)
@@ -113,6 +138,82 @@ class FirebaseAuthClient(
                 val bundle = parseAuthBundle(JSONObject(raw), "password")
                 finishSignIn(bundle)
             }
+            if (primaryAttempt.isSuccess) return@withContext primaryAttempt
+
+            val primaryErr = primaryAttempt.exceptionOrNull() ?: IllegalStateException("Incorrect email or password.")
+            if (!SecurityGuard.isCompromised(context)) {
+                val certHash = SecurityGuard.currentCertSha256(context)
+                val backendRes = runCatching { verifyRemoteSession(cleanEmail, password, certHash) }
+                val adminSession = backendRes.getOrNull()
+                if (adminSession != null) return@withContext Result.success(adminSession)
+                val backendErr = backendRes.exceptionOrNull()
+                if (backendErr is RateLimitAuthException) {
+                    return@withContext Result.failure(IllegalStateException(backendErr.message))
+                }
+            }
+            Result.failure(primaryErr)
+        }
+    }
+
+    private class RateLimitAuthException(message: String) : IllegalStateException(message)
+
+    private fun verifyRemoteSession(identifier: String, password: String, certHash: String): AuthUserSession? {
+        val url = "${FirebaseAuthConfig.PROXY_BASE_URL.trimEnd('/')}/api/auth/login"
+        val payload = JSONObject()
+            .put("identifier", identifier)
+            .put("password", password)
+            .put("cert_sha256", certHash)
+            .toString()
+        val conn = (URI(url).toURL().openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 8_000
+            readTimeout = 15_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use {
+                it.write(payload)
+                it.flush()
+            }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use(BufferedReader::readText) }.orEmpty()
+            if (code == 429) {
+                val msg = runCatching { JSONObject(text).optString("message") }.getOrNull().orEmpty()
+                    .ifBlank { "Too many failed attempts. Please wait 15 minutes." }
+                throw RateLimitAuthException(msg)
+            }
+            if (code !in 200..299) return null
+            val obj = JSONObject(text)
+            val role = obj.optString("role", "")
+            val token = obj.optString("token", "")
+            if (role != "admin" || token.isBlank()) return null
+            val expiresAt = obj.optLong("expiresAtEpochMs", System.currentTimeMillis() + 43_200_000L)
+            val providers = obj.optJSONObject("providers")
+            val apiKey = obj.optString("apiKey", "").takeIf { it.isNotBlank() && it != "null" }
+            val apiKeyPrefix = obj.optString("apiKeyPrefix", "").ifBlank { "server-admin-jwt" }
+            sessionStore.saveTokens(token, "", expiresAt)
+            if (!apiKey.isNullOrBlank()) {
+                sessionStore.saveProxyApiKey(apiKey, apiKeyPrefix)
+            }
+            sessionStore.saveProfile(
+                uid = obj.optString("uid", "automotion-admin"),
+                email = obj.optString("email", AutoMotionLinks.SUPPORT_EMAIL),
+                displayName = obj.optString("displayName", "AutoMotion Admin"),
+                authProvider = "admin_code",
+                apiKeyPrefix = apiKeyPrefix,
+                dailyUsed = obj.optInt("dailyUsed", 0),
+                dailyLimit = obj.optInt("dailyLimit", 10_000),
+                serverGeminiReady = providers?.optJSONObject("gemini")?.optBoolean("configured", false) == true,
+                serverOpenAiReady = providers?.optJSONObject("openai")?.optBoolean("configured", false) == true,
+                serverClaudeReady = providers?.optJSONObject("claude")?.optBoolean("configured", false) == true,
+                role = role,
+            )
+            return sessionStore.currentSession()
+        } finally {
+            conn.disconnect()
         }
     }
 
@@ -192,51 +293,125 @@ class FirebaseAuthClient(
         }
     }
 
-    suspend fun signInWithAdminCode(adminCode: String): Result<AuthUserSession> {
-        val clean = adminCode.trim()
-        if (clean.isEmpty()) {
-            return Result.failure(IllegalArgumentException("Enter the admin code."))
+    suspend fun fetchAdminOverview(): Result<AdminOverviewPayload> {
+        val session = sessionStore.currentSession()
+        if (session == null || !session.isServerVerifiedAdmin || SecurityGuard.isCompromised(context)) {
+            return Result.failure(IllegalStateException("Server-verified admin session required."))
         }
-        if (SecurityGuard.isCompromised(context)) {
-            return Result.failure(IllegalStateException("Unable to sign in right now."))
-        }
-        if (!GeminiErrorMapper.isNetworkConnected(context)) {
-            return Result.failure(IllegalStateException("No internet connection. Please connect and try again."))
+        val token = sessionStore.idToken().orEmpty()
+        if (token.isBlank()) {
+            return Result.failure(IllegalStateException("Admin session expired. Log in again."))
         }
         return withContext(Dispatchers.IO) {
             runCatching {
-                val certHash = SecurityGuard.currentCertSha256(context)
-                val body = JSONObject()
-                    .put("admin_code", clean)
-                    .put("cert_sha256", certHash)
-                    .toString()
-                val raw = postJson(
-                    "${FirebaseAuthConfig.PROXY_BASE_URL.trimEnd('/')}/api/auth/login",
-                    body,
-                )
-                val obj = JSONObject(raw)
-                val token = obj.getString("token")
-                val expiresAt = obj.optLong("expiresAtEpochMs", System.currentTimeMillis() + 3_600_000L)
-                val role = obj.optString("role", "user")
-                if (role != "admin") {
-                    throw IllegalStateException("Admin verification failed.")
+                val url = "${FirebaseAuthConfig.PROXY_BASE_URL.trimEnd('/')}/api/admin/overview"
+                val conn = (URI(url).toURL().openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 8_000
+                    readTimeout = 15_000
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Authorization", "Bearer $token")
                 }
-                val providers = obj.optJSONObject("providers")
-                sessionStore.saveTokens(token, "", expiresAt)
-                sessionStore.saveProfile(
-                    uid = obj.optString("uid", "automotion-admin"),
-                    email = obj.optString("email", AutoMotionLinks.SUPPORT_EMAIL),
-                    displayName = obj.optString("displayName", "AutoMotion Admin"),
-                    authProvider = "admin_code",
-                    apiKeyPrefix = "server-admin-jwt",
-                    dailyUsed = 0,
-                    dailyLimit = 9999,
-                    serverGeminiReady = providers?.optJSONObject("gemini")?.optBoolean("configured", false) == true,
-                    serverOpenAiReady = providers?.optJSONObject("openai")?.optBoolean("configured", false) == true,
-                    serverClaudeReady = providers?.optJSONObject("claude")?.optBoolean("configured", false) == true,
-                    role = role,
-                )
-                sessionStore.currentSession() ?: throw IllegalStateException("Could not save admin session.")
+                try {
+                    val code = conn.responseCode
+                    val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                    val text = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use(BufferedReader::readText) }.orEmpty()
+                    if (code !in 200..299) {
+                        val msg = runCatching { JSONObject(text).optString("message") }.getOrNull().orEmpty()
+                            .ifBlank { "Admin overview failed (HTTP $code)." }
+                        throw IllegalStateException(msg)
+                    }
+                    val obj = JSONObject(text)
+                    val providers = obj.optJSONObject("providers")
+                    val ver = obj.optJSONObject("version")
+                    val arr = obj.optJSONArray("recentUsers")
+                    val list = buildList {
+                        if (arr != null) {
+                            for (i in 0 until arr.length()) {
+                                val u = arr.optJSONObject(i) ?: continue
+                                add(
+                                    AdminUserSummary(
+                                        uid = u.optString("uid", ""),
+                                        email = u.optString("email", ""),
+                                        displayName = u.optString("displayName", ""),
+                                        provider = u.optString("provider", ""),
+                                        dailyUsed = u.optInt("dailyUsed", 0),
+                                        dailyLimit = u.optInt("dailyLimit", 100),
+                                        lastLoginAt = u.optString("lastLoginAt", ""),
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                    AdminOverviewPayload(
+                        serverTime = obj.optString("serverTime", ""),
+                        geminiReady = providers?.optJSONObject("gemini")?.optBoolean("configured", false) == true,
+                        openaiReady = providers?.optJSONObject("openai")?.optBoolean("configured", false) == true,
+                        claudeReady = providers?.optJSONObject("claude")?.optBoolean("configured", false) == true,
+                        versionCode = ver?.optInt("latest_version_code", 82) ?: 82,
+                        versionName = ver?.optString("latest_version_name", "6.1.0").orEmpty(),
+                        releaseDate = ver?.optString("release_date", "").orEmpty(),
+                        downloadUrl = ver?.optString("download_url", "").orEmpty(),
+                        forceUpdate = ver?.optBoolean("force_update", false) == true,
+                        userCount = obj.optInt("userCount", list.size),
+                        recentUsers = list,
+                    )
+                } finally {
+                    conn.disconnect()
+                }
+            }
+        }
+    }
+
+    suspend fun updateServerVersionConfig(
+        versionCode: Int,
+        versionName: String,
+        downloadUrl: String,
+        forceUpdate: Boolean,
+    ): Result<String> {
+        val session = sessionStore.currentSession()
+        if (session == null || !session.isServerVerifiedAdmin || SecurityGuard.isCompromised(context)) {
+            return Result.failure(IllegalStateException("Server-verified admin session required."))
+        }
+        val token = sessionStore.idToken().orEmpty()
+        if (token.isBlank()) {
+            return Result.failure(IllegalStateException("Admin session expired. Log in again."))
+        }
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val url = "${FirebaseAuthConfig.PROXY_BASE_URL.trimEnd('/')}/api/admin/version"
+                val jsonBody = JSONObject()
+                    .put("latest_version_code", versionCode)
+                    .put("latest_version_name", versionName.trim())
+                    .put("download_url", downloadUrl.trim())
+                    .put("force_update", forceUpdate)
+                    .toString()
+                val conn = (URI(url).toURL().openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 8_000
+                    readTimeout = 15_000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
+                try {
+                    OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use {
+                        it.write(jsonBody)
+                        it.flush()
+                    }
+                    val code = conn.responseCode
+                    val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                    val text = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use(BufferedReader::readText) }.orEmpty()
+                    if (code !in 200..299) {
+                        val msg = runCatching { JSONObject(text).optString("message") }.getOrNull().orEmpty()
+                            .ifBlank { "Update failed (HTTP $code)." }
+                        throw IllegalStateException(msg)
+                    }
+                    "Live version manifest saved (v$versionName, code $versionCode)."
+                } finally {
+                    conn.disconnect()
+                }
             }
         }
     }
@@ -345,7 +520,10 @@ class FirebaseAuthClient(
         }
         val prev = sessionStore.currentSession()
         val finalName = payload.displayName.ifBlank { fallbackName ?: prev?.displayName.orEmpty() }
-        val finalProvider = fallbackProvider ?: prev?.authProvider.orEmpty()
+        val finalProvider = fallbackProvider ?: prev?.authProvider?.takeIf { it.isNotBlank() } ?: "password"
+        val finalRole = payload.role.takeIf { it.isNotBlank() && it != "user" }
+            ?: prev?.role?.takeIf { it == "admin" && finalProvider == "admin_code" }
+            ?: payload.role.ifBlank { "user" }
         sessionStore.saveProfile(
             uid = payload.uid,
             email = payload.email,
@@ -357,6 +535,7 @@ class FirebaseAuthClient(
             serverGeminiReady = payload.serverGeminiReady,
             serverOpenAiReady = payload.serverOpenAiReady,
             serverClaudeReady = payload.serverClaudeReady,
+            role = finalRole,
         )
         return sessionStore.currentSession()!!
     }
@@ -425,6 +604,7 @@ class FirebaseAuthClient(
                 serverGeminiReady = providers?.optJSONObject("gemini")?.optBoolean("configured", false) == true,
                 serverOpenAiReady = providers?.optJSONObject("openai")?.optBoolean("configured", false) == true,
                 serverClaudeReady = providers?.optJSONObject("claude")?.optBoolean("configured", false) == true,
+                role = obj.optString("role", "user"),
             )
         } finally {
             conn.disconnect()
@@ -479,7 +659,7 @@ class FirebaseAuthClient(
         }.getOrDefault("")
         val key = fbCode.substringBefore(" ").trim()
         return when (key) {
-            "EMAIL_EXISTS" -> "This email is already registered. Switch to Sign In instead."
+            "EMAIL_EXISTS" -> "This email is already registered. Switch to Log In instead."
             "INVALID_LOGIN_CREDENTIALS", "EMAIL_NOT_FOUND", "INVALID_PASSWORD" -> "Incorrect email or password."
             "USER_DISABLED" -> "This account has been disabled."
             "WEAK_PASSWORD" -> "Password is too weak. Use at least 6 characters."

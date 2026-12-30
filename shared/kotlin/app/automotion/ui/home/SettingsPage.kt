@@ -253,6 +253,8 @@ object AutoMotionUiSlots {
     var whatsNewDialog: (@Composable (onClose: () -> Unit) -> Unit)? = null
     var checkUpdateAction: ((app.automotion.platform.Context) -> Unit)? = null
     var openUrl: ((app.automotion.platform.Context, String) -> Unit)? = null
+    var adminControlRow: (@Composable () -> Unit)? = null
+    var homeAdminBar: (@Composable () -> Unit)? = null
 }
 
 @Composable
@@ -269,6 +271,7 @@ private fun Main(
         Header(stringResource(R.string.settings), scroll, onClose)
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Appear(0) { AppCard(settings, onWhatsNew) }
+            AutoMotionUiSlots.adminControlRow?.let { admin -> Appear(1) { admin() } }
             Appear(1) { WideTile(SettingsSection.Customization, swatches = true) { onOpen(SettingsSection.Customization) } }
             ApiSettingsSlot.row?.let { slot -> Appear(2) { slot(onOpenApi) } }
             Appear(2) {

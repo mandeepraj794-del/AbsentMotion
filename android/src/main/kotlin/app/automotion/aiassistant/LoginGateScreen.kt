@@ -68,7 +68,6 @@ fun LoginGateScreen(
     var nameText by remember { mutableStateOf("") }
     var emailText by remember { mutableStateOf("") }
     var passwordText by remember { mutableStateOf("") }
-    var adminCodeText by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var statusText by remember { mutableStateOf("") }
@@ -100,7 +99,7 @@ fun LoginGateScreen(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    "Sign in with Google, Email, or a server-verified Admin Code to open your workspace.",
+                    "Log in with Email or Google to open your workspace.",
                     color = Am.HomeDim,
                     fontSize = 13.sp,
                     textAlign = TextAlign.Center,
@@ -116,52 +115,6 @@ fun LoginGateScreen(
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (tab != 2) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color.White)
-                            .border(1.dp, Color(0xFFDADCE0), RoundedCornerShape(14.dp))
-                            .clickable(enabled = !loading) {
-                                loading = true
-                                statusText = ""
-                                statusIsError = false
-                                scope.launch {
-                                    val res = authClient.signInWithGoogle(activity)
-                                    loading = false
-                                    res.onSuccess { session -> onAuthenticated(session) }
-                                        .onFailure { err ->
-                                            statusText = err.message ?: "Google Sign-In failed."
-                                            statusIsError = true
-                                        }
-                                }
-                            },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        GoogleBadgeIcon(Modifier.size(20.dp))
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            "Continue with Google",
-                            color = Color(0xFF1F2937),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Box(Modifier.weight(1f).height(1.dp).background(Am.HomeLine.copy(alpha = 0.55f)))
-                        Text("OR EMAIL / ADMIN", color = Am.HomeDim, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        Box(Modifier.weight(1f).height(1.dp).background(Am.HomeLine.copy(alpha = 0.55f)))
-                    }
-                }
-
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -169,7 +122,7 @@ fun LoginGateScreen(
                         .background(Am.HomeBg)
                         .padding(4.dp),
                 ) {
-                    ModeTab("Sign In", tab == 0, Modifier.weight(1f)) {
+                    ModeTab("Log In", tab == 0, Modifier.weight(1f)) {
                         tab = 0
                         statusText = ""
                     }
@@ -177,73 +130,53 @@ fun LoginGateScreen(
                         tab = 1
                         statusText = ""
                     }
-                    ModeTab("Admin", tab == 2, Modifier.weight(1f)) {
-                        tab = 2
-                        statusText = ""
-                    }
                 }
 
-                if (tab == 2) {
-                    Text(
-                        "Admin codes are verified strictly on the server over pinned HTTPS. No secret code is stored inside this app.",
-                        color = Am.HomeDim,
-                        fontSize = 11.sp,
-                    )
+                if (tab == 1) {
                     LoginInput(
-                        value = adminCodeText,
-                        hint = "Secret Admin Code",
-                        password = !showPassword,
-                        trailingLabel = if (showPassword) "Hide" else "Show",
-                        onTrailingClick = { showPassword = !showPassword },
-                        onChange = { adminCodeText = it },
+                        value = nameText,
+                        hint = "Full name",
+                        onChange = { nameText = it },
                     )
-                } else {
-                    if (tab == 1) {
-                        LoginInput(
-                            value = nameText,
-                            hint = "Full name",
-                            onChange = { nameText = it },
-                        )
-                    }
-                    LoginInput(
-                        value = emailText,
-                        hint = "Email address",
-                        keyboardType = KeyboardType.Email,
-                        onChange = { emailText = it },
-                    )
-                    LoginInput(
-                        value = passwordText,
-                        hint = if (tab == 1) "Password (min 6 characters)" else "Password",
-                        password = !showPassword,
-                        keyboardType = KeyboardType.Password,
-                        trailingLabel = if (showPassword) "Hide" else "Show",
-                        onTrailingClick = { showPassword = !showPassword },
-                        onChange = { passwordText = it },
-                    )
-                    if (tab == 0) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            Text(
-                                "Forgot password?",
-                                color = Am.HomeAccent,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.clickable(enabled = !loading) {
-                                    loading = true
-                                    statusText = ""
-                                    scope.launch {
-                                        val res = authClient.sendPasswordReset(emailText)
-                                        loading = false
-                                        res.onSuccess { msg ->
-                                            statusText = msg
-                                            statusIsError = false
-                                        }.onFailure { err ->
-                                            statusText = err.message ?: "Could not send reset email."
-                                            statusIsError = true
-                                        }
+                }
+                LoginInput(
+                    value = emailText,
+                    hint = "Email address",
+                    keyboardType = KeyboardType.Email,
+                    onChange = { emailText = it },
+                )
+                LoginInput(
+                    value = passwordText,
+                    hint = if (tab == 1) "Password (min 6 characters)" else "Password",
+                    password = !showPassword,
+                    keyboardType = KeyboardType.Password,
+                    trailingLabel = if (showPassword) "Hide" else "Show",
+                    onTrailingClick = { showPassword = !showPassword },
+                    onChange = { passwordText = it },
+                )
+                if (tab == 0) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        Text(
+                            "Forgot password?",
+                            color = Am.HomeAccent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.clickable(enabled = !loading) {
+                                loading = true
+                                statusText = ""
+                                scope.launch {
+                                    val res = authClient.sendPasswordReset(emailText)
+                                    loading = false
+                                    res.onSuccess { msg ->
+                                        statusText = msg
+                                        statusIsError = false
+                                    }.onFailure { err ->
+                                        statusText = err.message ?: "Could not send reset email."
+                                        statusIsError = true
                                     }
-                                },
-                            )
-                        }
+                                }
+                            },
+                        )
                     }
                 }
 
@@ -258,15 +191,15 @@ fun LoginGateScreen(
                             statusText = ""
                             statusIsError = false
                             scope.launch {
-                                val res = when (tab) {
-                                    2 -> authClient.signInWithAdminCode(adminCodeText)
-                                    1 -> authClient.signUpWithEmail(emailText, passwordText, nameText)
-                                    else -> authClient.signInWithEmail(emailText, passwordText)
+                                val res = if (tab == 1) {
+                                    authClient.signUpWithEmail(emailText, passwordText, nameText)
+                                } else {
+                                    authClient.signInWithEmail(emailText, passwordText)
                                 }
                                 loading = false
                                 res.onSuccess { session -> onAuthenticated(session) }
                                     .onFailure { err ->
-                                        statusText = err.message ?: "Sign-in failed."
+                                        statusText = err.message ?: "Log in failed."
                                         statusIsError = true
                                     }
                             }
@@ -277,16 +210,56 @@ fun LoginGateScreen(
                         CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
                     } else {
                         Text(
-                            when (tab) {
-                                2 -> "Verify Admin Access"
-                                1 -> "Create Account & Continue"
-                                else -> "Sign In"
-                            },
+                            if (tab == 1) "Create Account & Continue" else "Log In",
                             color = Color.White,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(Modifier.weight(1f).height(1.dp).background(Am.HomeLine.copy(alpha = 0.55f)))
+                    Text("OR", color = Am.HomeDim, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Box(Modifier.weight(1f).height(1.dp).background(Am.HomeLine.copy(alpha = 0.55f)))
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White)
+                        .border(1.dp, Color(0xFFDADCE0), RoundedCornerShape(14.dp))
+                        .clickable(enabled = !loading) {
+                            loading = true
+                            statusText = ""
+                            statusIsError = false
+                            scope.launch {
+                                val res = authClient.signInWithGoogle(activity)
+                                loading = false
+                                res.onSuccess { session -> onAuthenticated(session) }
+                                    .onFailure { err ->
+                                        statusText = err.message ?: "Google Sign-In failed."
+                                        statusIsError = true
+                                    }
+                            }
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    GoogleBadgeIcon(Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        "Continue with Google",
+                        color = Color(0xFF1F2937),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
 
                 if (statusText.isNotBlank()) {

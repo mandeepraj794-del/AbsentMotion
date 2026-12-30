@@ -164,7 +164,13 @@ internal fun DrawerCog(onClick: () -> Unit) {
 @Composable
 internal fun QuickItem(id: String, settings: AppSettings, onAdvanced: () -> Unit, onOpen: (String) -> Unit) {
     when (id) {
-        "app" -> AppCard(settings) { onOpen("whatsNew") }
+        "app" -> {
+            AppCard(settings) { onOpen("whatsNew") }
+            AutoMotionUiSlots.adminControlRow?.let { admin ->
+                Spacer(Modifier.height(CardGap))
+                Box(Modifier.padding(horizontal = 6.dp)) { admin() }
+            }
+        }
         "advanced" -> LinkRow(stringResource(R.string.settings_advanced_open), onClick = onAdvanced)
         "language" -> LinkRow(stringResource(R.string.settings_language), currentLanguage(LocalContext.current).nativeName) { onOpen(id) }
         "help" -> Column(verticalArrangement = Arrangement.spacedBy(CardGap)) {

@@ -60,6 +60,7 @@ fun ApiSettingsNativePage(
     val scroll = rememberScrollState()
     val provider = controller.selectedProvider
     var confirmSignOut by remember { mutableStateOf(false) }
+    var openAdminCenter by remember { mutableStateOf(false) }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         controller.permRevision++
@@ -255,6 +256,9 @@ fun ApiSettingsNativePage(
                                 if (flags == 0) Color(0xFF10B981) else Color(0xFFF59E0B),
                             )
                             ModelBadge("BUILD: ${app.automotion.BuildConfig.VERSION_NAME}", Am.HomeAccent)
+                        }
+                        NativeButton("Open Admin Control Center", primary = true) {
+                            openAdminCenter = true
                         }
                     }
                 }
@@ -657,6 +661,14 @@ fun ApiSettingsNativePage(
                 modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp),
             )
         }
+    }
+
+    if (openAdminCenter) {
+        AdminControlCenterDialog(
+            controller = controller,
+            onOpenAiSettings = { openAdminCenter = false },
+            onClose = { openAdminCenter = false },
+        )
     }
 
     if (confirmSignOut) {

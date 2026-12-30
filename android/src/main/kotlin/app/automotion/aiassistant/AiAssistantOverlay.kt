@@ -236,10 +236,12 @@ class AiAssistantController(val host: AiAssistantHost) {
         provider != AiProviderKind.CUSTOM &&
             host.credentials.activeSlots(provider).isEmpty() &&
             useAccountDefault &&
-            !authStore.proxyApiKey().isNullOrBlank()
+            !effectiveProxyToken().isNullOrBlank()
 
     fun effectiveProxyToken(): String? =
-        if (useAccountDefault) authStore.proxyApiKey() else null
+        if (useAccountDefault) {
+            authStore.proxyApiKey() ?: authStore.idToken()?.takeIf { session?.isServerVerifiedAdmin == true }
+        } else null
 
     fun hasAnyKeyForActive(): Boolean =
         selectedProvider == AiProviderKind.CUSTOM ||
