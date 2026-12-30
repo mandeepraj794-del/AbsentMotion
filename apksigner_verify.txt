@@ -1,0 +1,18 @@
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v3.2 scheme (APK Signature Scheme v3.2): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+V3.0 Signer: certificate DN: CN=AbsentMotion AI, OU=Mobile, O=AbsentMotion, L=India, ST=India, C=IN
+V3.0 Signer: certificate SHA-256 digest: 60a02903c2b6ecc65c96123672d825d1f798d80a043e5f0337763a90258f8dd7
+V3.0 Signer: certificate SHA-1 digest: f03a3e56279ab5bf1a4e5ff2a3d78c9ac31fc067
+V3.0 Signer: certificate MD5 digest: c2b8fae8d948a9cbcfc9c319b078e63c
+V3.0 Signer: key algorithm: RSA
+V3.0 Signer: key size (bits): 2048
+V3.0 Signer: public key SHA-256 digest: 65eafd70d65486f6c25bb232415ccd1ca43096c3a7c1e2cf611d1c11f05e8ac7
+V3.0 Signer: public key SHA-1 digest: ec2dc251c5e4e3b2d1bee1c1abb40b179503316f
+V3.0 Signer: public key MD5 digest: 27b0e1b4298a27c3da548fc8b2afb42d
