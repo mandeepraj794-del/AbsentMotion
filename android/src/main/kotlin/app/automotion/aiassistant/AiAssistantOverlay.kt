@@ -191,7 +191,13 @@ class AiAssistantController(val host: AiAssistantHost) {
             }
         }.onFailure { err ->
             if (err is SecurityRejectionException || SecurityGuard.isCompromised(host.appContext)) {
-                signOut()
+                voice.stop()
+                panelOpen = false
+                authStore.clearSessionKeepPending()
+                session = null
+                isSignedIn = false
+                accountStatus = ""
+                keyRevision++
             } else if (!silent) {
                 accountStatus = err.message ?: "Account sync failed."
             }

@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.automotion.platform.BackHandler
 import app.automotion.ui.adaptive.AppLogo
 import app.automotion.ui.theme.Am
 import kotlinx.coroutines.delay
@@ -79,15 +80,20 @@ fun LoginGateScreen(
     var loading by remember { mutableStateOf(false) }
     var statusText by remember { mutableStateOf("") }
     var statusIsError by remember { mutableStateOf(false) }
-    var pendingVerification by remember { mutableStateOf<PendingEmailVerification?>(null) }
+    var pendingVerification by remember { mutableStateOf(authClient.savedPendingVerification()) }
     var resendCooldownSec by remember { mutableIntStateOf(0) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
 
+    BackHandler(enabled = pendingVerification != null) {
+        statusText = "Verify ${pendingVerification?.email.orEmpty()} or tap 'Sign Out / Change Email' below."
+        statusIsError = true
+    }
+
     LaunchedEffect(pendingVerification?.sentAtEpochMs) {
         val sentAt = pendingVerification?.sentAtEpochMs ?: return@LaunchedEffect
         val elapsedSec = ((System.currentTimeMillis() - sentAt) / 1000L).toInt().coerceAtLeast(0)
-        resendCooldownSec = (45 - elapsedSec).coerceAtLeast(0)
+        resendCooldownSec = (60 - elapsedSec).coerceAtLeast(0)
         while (resendCooldownSec > 0) {
             delay(1000L)
             resendCooldownSec--
@@ -192,7 +198,7 @@ fun LoginGateScreen(
                         )
                     }
                     Text(
-                        "1. Open Gmail (or your email app) and check Inbox / Spam.\n2. Tap the verification link in the email.\n3. Return here and tap 'I've Verified — Continue'.",
+                        "1. Open Gmail (or your email app) and check your Inbox as well as the Spam / Junk folder.\n2. Tap the verification link inside the email.\n3. Return here and tap 'I Have Verified — Continue'.",
                         color = Am.HomeDim,
                         fontSize = 12.sp,
                         lineHeight = 18.sp,
@@ -215,7 +221,7 @@ fun LoginGateScreen(
                                         pendingVerification = null
                                         onAuthenticated(session)
                                     }.onFailure { err ->
-                                        statusText = err.message ?: "Email not verified yet."
+                                        statusText = err.message ?: "Email not verified yet. Please click the verification link in your inbox."
                                         statusIsError = true
                                     }
                                 }
@@ -226,7 +232,7 @@ fun LoginGateScreen(
                             CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
                         } else {
                             Text(
-                                "I've Verified — Continue",
+                                "I Have Verified — Continue",
                                 color = Color.White,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -265,7 +271,7 @@ fun LoginGateScreen(
                                         loading = false
                                         res.onSuccess { updated ->
                                             pendingVerification = updated
-                                            statusText = "Verification link re-sent to ${updated.email}."
+                                            statusText = "Verification link re-sent to ${updated.email}. Check Inbox and Spam/Junk."
                                             statusIsError = false
                                         }.onFailure { err ->
                                             statusText = err.message ?: "Could not resend verification email."
@@ -276,10 +282,11 @@ fun LoginGateScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                if (resendCooldownSec > 0) "Resend (${resendCooldownSec}s)" else "Resend Link",
+                                if (resendCooldownSec > 0) "Resend (${resendCooldownSec}s)" else "Resend Verification Link",
                                 color = if (resendCooldownSec > 0) Am.HomeDim else Am.HomeAccent,
-                                fontSize = 12.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center,
                             )
                         }
                     }
@@ -287,16 +294,21 @@ fun LoginGateScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
                             .clickable(enabled = !loading) {
-                                pendingVerification = null
-                                statusText = ""
-                                statusIsError = false
+                                scope.launch {
+                                    authClient.clearPendingVerification()
+                                    authClient.signOut()
+                                    pendingVerification = null
+                                    statusText = ""
+                                    statusIsError = false
+                                }
                             }
-                            .padding(vertical = 4.dp),
+                            .padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            "Use a different email / Back to Log In",
+                            "Sign Out / Change Email",
                             color = Am.HomeDim,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,

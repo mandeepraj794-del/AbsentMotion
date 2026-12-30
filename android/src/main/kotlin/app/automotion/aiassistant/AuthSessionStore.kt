@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import org.json.JSONObject
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -144,6 +145,60 @@ class AuthSessionStore(context: Context) {
             .putString(KEY_ROLE, cleanRole)
             .putBoolean(KEY_EMAIL_VERIFIED, emailVerified)
             .putString(KEY_SEAL_ENC, encrypt(sealPayload))
+            .remove(KEY_PENDING_ENC)
+            .apply()
+    }
+
+    fun savePendingVerification(pending: PendingEmailVerification) {
+        val json = JSONObject()
+            .put("email", pending.email)
+            .put("displayName", pending.displayName)
+            .put("idToken", pending.idToken)
+            .put("refreshToken", pending.refreshToken)
+            .put("expiresAtEpochMs", pending.expiresAtEpochMs)
+            .put("sentAtEpochMs", pending.sentAtEpochMs)
+            .toString()
+        prefs.edit()
+            .putString(KEY_PENDING_ENC, encrypt(json))
+            .apply()
+    }
+
+    fun loadPendingVerification(): PendingEmailVerification? {
+        val raw = decrypt(KEY_PENDING_ENC) ?: return null
+        return runCatching {
+            val obj = JSONObject(raw)
+            val email = obj.optString("email", "")
+            val idToken = obj.optString("idToken", "")
+            val refreshToken = obj.optString("refreshToken", "")
+            if (email.isBlank() || (idToken.isBlank() && refreshToken.isBlank())) return null
+            PendingEmailVerification(
+                email = email,
+                displayName = obj.optString("displayName", ""),
+                idToken = idToken,
+                refreshToken = refreshToken,
+                expiresAtEpochMs = obj.optLong("expiresAtEpochMs", 0L),
+                sentAtEpochMs = obj.optLong("sentAtEpochMs", 0L),
+            )
+        }.getOrNull()
+    }
+
+    fun clearPendingVerification() {
+        prefs.edit().remove(KEY_PENDING_ENC).apply()
+    }
+
+    fun lastVerificationSentMs(email: String): Long {
+        val norm = email.trim().lowercase()
+        if (norm.isBlank()) return 0L
+        val storedEmail = prefs.getString(KEY_LAST_VERIFY_EMAIL, "").orEmpty()
+        return if (storedEmail == norm) prefs.getLong(KEY_LAST_VERIFY_MS, 0L) else 0L
+    }
+
+    fun recordVerificationSent(email: String, atMs: Long = System.currentTimeMillis()) {
+        val norm = email.trim().lowercase()
+        if (norm.isBlank()) return
+        prefs.edit()
+            .putString(KEY_LAST_VERIFY_EMAIL, norm)
+            .putLong(KEY_LAST_VERIFY_MS, atMs)
             .apply()
     }
 
@@ -161,6 +216,28 @@ class AuthSessionStore(context: Context) {
 
     fun clear() {
         prefs.edit().clear().apply()
+    }
+
+    fun clearSessionKeepPending() {
+        prefs.edit()
+            .remove(KEY_UID)
+            .remove(KEY_EMAIL)
+            .remove(KEY_DISPLAY_NAME)
+            .remove(KEY_AUTH_PROVIDER)
+            .remove(KEY_ID_ENC)
+            .remove(KEY_REFRESH_ENC)
+            .remove(KEY_EXPIRES_AT)
+            .remove(KEY_PROXY_ENC)
+            .remove(KEY_PROXY_PREFIX)
+            .remove(KEY_DAILY_USED)
+            .remove(KEY_DAILY_LIMIT)
+            .remove(KEY_SRV_GEMINI)
+            .remove(KEY_SRV_OPENAI)
+            .remove(KEY_SRV_CLAUDE)
+            .remove(KEY_ROLE)
+            .remove(KEY_EMAIL_VERIFIED)
+            .remove(KEY_SEAL_ENC)
+            .apply()
     }
 
     private fun encrypt(raw: String): String {
@@ -233,6 +310,9 @@ class AuthSessionStore(context: Context) {
         const val KEY_ROLE = "verified_role"
         const val KEY_EMAIL_VERIFIED = "email_verified"
         const val KEY_SEAL_ENC = "profile_seal_enc"
+        const val KEY_PENDING_ENC = "pending_verify_enc"
+        const val KEY_LAST_VERIFY_EMAIL = "last_verify_email"
+        const val KEY_LAST_VERIFY_MS = "last_verify_ms"
         const val KEYSTORE_PROVIDER = "AndroidKeyStore"
         const val KEY_ALIAS = "absentmotion_auth_aes"
         const val TRANSFORMATION = "AES/GCM/NoPadding"

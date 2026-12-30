@@ -395,14 +395,19 @@ class MainActivity : ComponentActivity() {
             val homePress = remember(Am.PressHome, softPress) { PressIndication(Am.PressHome, soft = softPress) }
             val systemHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
             val haptics = remember(systemHaptics) { app.automotion.platform.AppHaptics(applicationContext, systemHaptics) { settings.vibration } }
-            LaunchedEffect(aiAssistant.isSignedIn) {
+            LaunchedEffect(aiAssistant.isSignedIn, aiAssistant.session?.isServerVerifiedAdmin) {
                 if (aiAssistant.isSignedIn) {
+                    if (aiAssistant.session?.isServerVerifiedAdmin == true) {
+                        openAdminPanel = true
+                    }
                     aiAssistant.refreshAccountSync(silent = true)
                     app.automotion.aiassistant.AutoMotionUpdater.fetchLatest(applicationContext).onSuccess { info ->
                         if (info.forceUpdate && info.versionCode > BuildConfig.VERSION_CODE) {
                             pendingAutoMotionUpdate = info
                         }
                     }
+                } else {
+                    openAdminPanel = false
                 }
             }
             if (!aiAssistant.isSignedIn) {

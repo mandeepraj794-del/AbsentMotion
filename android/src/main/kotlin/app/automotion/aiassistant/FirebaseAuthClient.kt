@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.IOException
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
@@ -96,6 +97,10 @@ class FirebaseAuthClient(
 ) {
     private val credentialManager by lazy { CredentialManager.create(context) }
 
+    fun savedPendingVerification(): PendingEmailVerification? = sessionStore.loadPendingVerification()
+
+    fun clearPendingVerification() = sessionStore.clearPendingVerification()
+
     suspend fun signInWithGoogle(activity: Activity): Result<AuthUserSession> {
         if (SecurityGuard.isCompromised(context)) {
             return Result.failure(SecurityRejectionException("App integrity verification failed."))
@@ -139,6 +144,8 @@ class FirebaseAuthClient(
                     throw SecurityRejectionException("Google account email is not verified.")
                 }
                 finishSignIn(bundle)
+            }.recoverCatching { err ->
+                throw normalizeFailure(err)
             }
         }
     }
@@ -155,7 +162,26 @@ class FirebaseAuthClient(
             return Result.failure(IllegalStateException("No internet connection. Please connect and try again."))
         }
         return withContext(Dispatchers.IO) {
-            val primaryAttempt = runCatching {
+            if (!cleanEmail.contains("@")) {
+                val certHash = SecurityGuard.currentCertSha256(context)
+                val backendRes = runCatching { verifyRemoteSession(cleanEmail, password, certHash) }
+                val adminSession = backendRes.getOrNull()
+                if (adminSession != null) {
+                    sessionStore.clearPendingVerification()
+                    return@withContext Result.success(AuthActionOutcome.Authenticated(adminSession))
+                }
+                val backendErr = backendRes.exceptionOrNull()
+                if (backendErr is RateLimitAuthException) {
+                    return@withContext Result.failure(IllegalStateException(backendErr.message))
+                }
+                return@withContext Result.failure(IllegalArgumentException("Please enter a valid email address."))
+            }
+
+            if (!isValidEmailSyntax(cleanEmail)) {
+                return@withContext Result.failure(IllegalArgumentException("Please enter a valid email address."))
+            }
+
+            runCatching {
                 val body = JSONObject()
                     .put("email", cleanEmail)
                     .put("password", password)
@@ -166,56 +192,54 @@ class FirebaseAuthClient(
                     body,
                 )
                 val bundle = parseAuthBundle(JSONObject(raw), "password")
-                val verified = lookupEmailVerified(bundle.idToken)
+                val refreshed = refreshBundleTokens(bundle)
+                val verified = lookupEmailVerified(refreshed.idToken)
                 if (verified) {
-                    AuthActionOutcome.Authenticated(finishSignIn(bundle))
+                    AuthActionOutcome.Authenticated(finishSignIn(refreshed))
                 } else {
-                    val sendErr = runCatching { sendVerificationEmail(bundle.idToken) }.exceptionOrNull()
-                    val notice = if (sendErr != null) {
-                        "Your email is not verified yet. Open the verification link previously sent to ${bundle.email}, then tap 'I've Verified — Continue'."
+                    val nowMs = System.currentTimeMillis()
+                    val lastSentMs = sessionStore.lastVerificationSentMs(refreshed.email.ifBlank { cleanEmail })
+                    val inCooldown = lastSentMs > 0L && (nowMs - lastSentMs) < COOLDOWN_MS
+                    var sentMs = lastSentMs
+                    var sendNote = ""
+                    if (!inCooldown) {
+                        val sendErr = runCatching { sendVerificationEmail(refreshed.idToken) }.exceptionOrNull()
+                        if (sendErr == null) {
+                            sentMs = nowMs
+                            sessionStore.recordVerificationSent(refreshed.email.ifBlank { cleanEmail }, sentMs)
+                            sendNote = "Verification email sent to ${refreshed.email.ifBlank { cleanEmail }}. Check your inbox (and Spam/Junk folder), click the link, then tap 'I Have Verified — Continue'."
+                        } else {
+                            sendNote = "Email not verified yet. Open the verification link sent to ${refreshed.email.ifBlank { cleanEmail }} (check Spam/Junk too), then tap 'I Have Verified — Continue'."
+                        }
                     } else {
-                        "Verification required! We sent a verification link to ${bundle.email}. Open Gmail, tap the link, and return here."
+                        val waitSec = ((COOLDOWN_MS - (nowMs - lastSentMs)) / 1000L).coerceAtLeast(1L)
+                        sendNote = "Email not verified yet. A verification link was recently sent to ${refreshed.email.ifBlank { cleanEmail }} (resend in ${waitSec}s). Check Inbox / Spam."
                     }
-                    AuthActionOutcome.VerificationRequired(
-                        pending = PendingEmailVerification(
-                            email = bundle.email.ifBlank { cleanEmail },
-                            displayName = bundle.displayName,
-                            idToken = bundle.idToken,
-                            refreshToken = bundle.refreshToken,
-                            expiresAtEpochMs = bundle.expiresAtEpochMs,
-                            sentAtEpochMs = System.currentTimeMillis(),
-                        ),
-                        notice = notice,
+                    val pending = PendingEmailVerification(
+                        email = refreshed.email.ifBlank { cleanEmail },
+                        displayName = refreshed.displayName,
+                        idToken = refreshed.idToken,
+                        refreshToken = refreshed.refreshToken,
+                        expiresAtEpochMs = refreshed.expiresAtEpochMs,
+                        sentAtEpochMs = sentMs,
                     )
+                    sessionStore.savePendingVerification(pending)
+                    AuthActionOutcome.VerificationRequired(pending = pending, notice = sendNote)
                 }
+            }.recoverCatching { err ->
+                throw normalizeFailure(err)
             }
-            if (primaryAttempt.isSuccess) return@withContext primaryAttempt
-
-            val primaryErr = primaryAttempt.exceptionOrNull() ?: IllegalStateException("Incorrect email or password.")
-            if (!cleanEmail.contains("@") && !SecurityGuard.isCompromised(context)) {
-                val certHash = SecurityGuard.currentCertSha256(context)
-                val backendRes = runCatching { verifyRemoteSession(cleanEmail, password, certHash) }
-                val adminSession = backendRes.getOrNull()
-                if (adminSession != null) {
-                    return@withContext Result.success(AuthActionOutcome.Authenticated(adminSession))
-                }
-                val backendErr = backendRes.exceptionOrNull()
-                if (backendErr is RateLimitAuthException) {
-                    return@withContext Result.failure(IllegalStateException(backendErr.message))
-                }
-            }
-            Result.failure(primaryErr)
         }
     }
 
     suspend fun signUpWithEmail(email: String, password: String, displayName: String): Result<AuthActionOutcome> {
         val cleanEmail = email.trim()
         val cleanName = displayName.trim()
-        if (cleanEmail.isEmpty() || !cleanEmail.contains("@") || !cleanEmail.substringAfter("@").contains(".")) {
-            return Result.failure(IllegalArgumentException("Enter a valid email address."))
+        if (!isValidEmailSyntax(cleanEmail)) {
+            return Result.failure(IllegalArgumentException("Please enter a valid email address."))
         }
         if (password.length < 6) {
-            return Result.failure(IllegalArgumentException("Password must be at least 6 characters."))
+            return Result.failure(IllegalArgumentException("Password is too weak. Use at least 6 characters."))
         }
         if (SecurityGuard.isCompromised(context)) {
             return Result.failure(SecurityRejectionException("App integrity verification failed."))
@@ -250,17 +274,24 @@ class FirebaseAuthClient(
                     bundle = bundle.copy(displayName = cleanName)
                 }
                 sendVerificationEmail(bundle.idToken)
-                AuthActionOutcome.VerificationRequired(
-                    pending = PendingEmailVerification(
-                        email = bundle.email.ifBlank { cleanEmail },
-                        displayName = bundle.displayName,
-                        idToken = bundle.idToken,
-                        refreshToken = bundle.refreshToken,
-                        expiresAtEpochMs = bundle.expiresAtEpochMs,
-                        sentAtEpochMs = System.currentTimeMillis(),
-                    ),
-                    notice = "Verification link sent to $cleanEmail. Open Gmail (check Spam/Promotions too), tap the link, and return here.",
+                val nowMs = System.currentTimeMillis()
+                val targetEmail = bundle.email.ifBlank { cleanEmail }
+                sessionStore.recordVerificationSent(targetEmail, nowMs)
+                val pending = PendingEmailVerification(
+                    email = targetEmail,
+                    displayName = bundle.displayName,
+                    idToken = bundle.idToken,
+                    refreshToken = bundle.refreshToken,
+                    expiresAtEpochMs = bundle.expiresAtEpochMs,
+                    sentAtEpochMs = nowMs,
                 )
+                sessionStore.savePendingVerification(pending)
+                AuthActionOutcome.VerificationRequired(
+                    pending = pending,
+                    notice = "Verification link sent to $targetEmail. Open your Gmail / email inbox (check Spam/Junk folder too), click the link, then return here.",
+                )
+            }.recoverCatching { err ->
+                throw normalizeFailure(err)
             }
         }
     }
@@ -269,11 +300,23 @@ class FirebaseAuthClient(
         if (!GeminiErrorMapper.isNetworkConnected(context)) {
             return Result.failure(IllegalStateException("No internet connection."))
         }
+        val lastSent = maxOf(pending.sentAtEpochMs, sessionStore.lastVerificationSentMs(pending.email))
+        val remainingMs = COOLDOWN_MS - (System.currentTimeMillis() - lastSent)
+        if (lastSent > 0L && remainingMs > 0L) {
+            val sec = ((remainingMs + 999L) / 1000L).coerceAtLeast(1L)
+            return Result.failure(IllegalStateException("Please wait ${sec}s before requesting another verification link."))
+        }
         return withContext(Dispatchers.IO) {
             runCatching {
                 val refreshed = refreshPendingToken(pending)
                 sendVerificationEmail(refreshed.idToken)
-                refreshed.copy(sentAtEpochMs = System.currentTimeMillis())
+                val nowMs = System.currentTimeMillis()
+                sessionStore.recordVerificationSent(refreshed.email, nowMs)
+                val updated = refreshed.copy(sentAtEpochMs = nowMs)
+                sessionStore.savePendingVerification(updated)
+                updated
+            }.recoverCatching { err ->
+                throw normalizeFailure(err)
             }
         }
     }
@@ -294,9 +337,7 @@ class FirebaseAuthClient(
                 val verified = lookupEmailVerified(fresh.idToken)
                 if (!verified) {
                     if (silent) throw IllegalStateException("pending")
-                    throw IllegalStateException(
-                        "Email (${pending.email}) is not verified yet. Open the verification link sent to your inbox, then tap 'I've Verified — Continue'.",
-                    )
+                    throw IllegalStateException("Email not verified yet. Please click the verification link in your inbox.")
                 }
                 val bundle = FirebaseTokenBundle(
                     uid = extractUidOrThrow(fresh.idToken),
@@ -308,6 +349,9 @@ class FirebaseAuthClient(
                     expiresAtEpochMs = fresh.expiresAtEpochMs,
                 )
                 finishSignIn(bundle)
+            }.recoverCatching { err ->
+                if (silent && err.message == "pending") throw err
+                throw normalizeFailure(err)
             }
         }
     }
@@ -377,8 +421,8 @@ class FirebaseAuthClient(
 
     suspend fun sendPasswordReset(email: String): Result<String> {
         val cleanEmail = email.trim()
-        if (cleanEmail.isEmpty() || !cleanEmail.contains("@")) {
-            return Result.failure(IllegalArgumentException("Enter your email address first."))
+        if (!isValidEmailSyntax(cleanEmail)) {
+            return Result.failure(IllegalArgumentException("Enter your valid email address first."))
         }
         if (!GeminiErrorMapper.isNetworkConnected(context)) {
             return Result.failure(IllegalStateException("No internet connection."))
@@ -394,6 +438,8 @@ class FirebaseAuthClient(
                     body,
                 )
                 "Password reset link sent to $cleanEmail. Check your inbox (and spam folder)."
+            }.recoverCatching { err ->
+                throw normalizeFailure(err)
             }
         }
     }
@@ -531,7 +577,33 @@ class FirebaseAuthClient(
         }
         return withContext(Dispatchers.IO) {
             runCatching {
-                val idToken = getValidIdToken() ?: throw SecurityRejectionException("Please sign in again.")
+                val curSession = sessionStore.currentSession()
+                val isAdmin = curSession?.isServerVerifiedAdmin == true
+                val idToken = getValidIdToken(forceRefresh = !isAdmin) ?: throw SecurityRejectionException("Please sign in again.")
+                if (!isAdmin) {
+                    val fbVerified = lookupEmailVerified(idToken)
+                    if (!fbVerified) {
+                        val email = curSession?.email.orEmpty()
+                        val refresh = sessionStore.refreshToken().orEmpty()
+                        val prevSent = sessionStore.lastVerificationSentMs(email)
+                        if (email.isNotBlank() && refresh.isNotBlank()) {
+                            sessionStore.clearSessionKeepPending()
+                            sessionStore.savePendingVerification(
+                                PendingEmailVerification(
+                                    email = email,
+                                    displayName = curSession?.displayName.orEmpty(),
+                                    idToken = idToken,
+                                    refreshToken = refresh,
+                                    expiresAtEpochMs = System.currentTimeMillis() + 3_600_000L,
+                                    sentAtEpochMs = prevSent,
+                                ),
+                            )
+                        } else {
+                            sessionStore.clearSessionKeepPending()
+                        }
+                        throw SecurityRejectionException("Email verification required.")
+                    }
+                }
                 val payload = callAccountEndpoint(
                     url = "${FirebaseAuthConfig.PROXY_BASE_URL}/v1/account/sync",
                     idToken = idToken,
@@ -577,10 +649,10 @@ class FirebaseAuthClient(
         sessionStore.clear()
     }
 
-    fun getValidIdToken(): String? {
+    fun getValidIdToken(forceRefresh: Boolean = false): String? {
         val cached = sessionStore.idToken()
         val expiresAt = sessionStore.expiresAtEpochMs()
-        if (!cached.isNullOrBlank() && System.currentTimeMillis() < expiresAt - 60_000L) {
+        if (!forceRefresh && !cached.isNullOrBlank() && System.currentTimeMillis() < expiresAt - 60_000L) {
             return cached
         }
         val refresh = sessionStore.refreshToken() ?: return cached
@@ -597,6 +669,26 @@ class FirebaseAuthClient(
             sessionStore.saveTokens(nextId, nextRefresh, System.currentTimeMillis() + expiresSec * 1000L)
             nextId
         }.getOrNull() ?: cached
+    }
+
+    private fun refreshBundleTokens(bundle: FirebaseTokenBundle): FirebaseTokenBundle {
+        if (bundle.refreshToken.isBlank()) return bundle
+        return runCatching {
+            val form = "grant_type=refresh_token&refresh_token=" + URLEncoder.encode(bundle.refreshToken, "UTF-8")
+            val raw = postForm(
+                "https://securetoken.googleapis.com/v1/token?key=${FirebaseAuthConfig.FIREBASE_WEB_API_KEY}",
+                form,
+            )
+            val obj = JSONObject(raw)
+            val nextId = obj.getString("id_token")
+            val nextRefresh = obj.optString("refresh_token", bundle.refreshToken)
+            val expiresSec = obj.optString("expires_in", "3600").toLongOrNull() ?: 3600L
+            bundle.copy(
+                idToken = nextId,
+                refreshToken = nextRefresh,
+                expiresAtEpochMs = System.currentTimeMillis() + expiresSec * 1000L,
+            )
+        }.getOrDefault(bundle)
     }
 
     private fun refreshPendingToken(pending: PendingEmailVerification): PendingEmailVerification {
@@ -827,21 +919,42 @@ class FirebaseAuthClient(
         }
     }
 
+    private fun isValidEmailSyntax(email: String): Boolean {
+        val parts = email.split("@")
+        if (parts.size != 2) return false
+        val local = parts[0]
+        val domain = parts[1]
+        return local.isNotBlank() && domain.contains(".") && !domain.startsWith(".") && !domain.endsWith(".")
+    }
+
+    private fun normalizeFailure(err: Throwable): Throwable = when (err) {
+        is SecurityRejectionException -> err
+        is IllegalArgumentException -> err
+        is IOException -> IllegalStateException("Network error. Check your internet connection and try again.", err)
+        else -> err
+    }
+
     private fun mapFirebaseError(raw: String, code: Int): String {
         val fbCode = runCatching {
             JSONObject(raw).optJSONObject("error")?.optString("message").orEmpty()
         }.getOrDefault("")
         val key = fbCode.substringBefore(" ").trim()
         return when (key) {
-            "EMAIL_EXISTS" -> "This email is already registered. Switch to Log In instead."
-            "INVALID_LOGIN_CREDENTIALS", "EMAIL_NOT_FOUND", "INVALID_PASSWORD" -> "Incorrect email or password."
-            "USER_DISABLED" -> "This account has been disabled."
+            "EMAIL_EXISTS" -> "This email is already in use. Switch to Log In or reset your password."
+            "INVALID_EMAIL", "MISSING_EMAIL" -> "Please enter a valid email address."
             "WEAK_PASSWORD" -> "Password is too weak. Use at least 6 characters."
-            "INVALID_EMAIL" -> "Please enter a valid email address."
-            "TOO_MANY_ATTEMPTS_TRY_LATER" -> "Too many attempts. Wait a minute and try again."
-            "OPERATION_NOT_ALLOWED" -> "This sign-in method is currently disabled."
+            "INVALID_LOGIN_CREDENTIALS", "INVALID_PASSWORD", "MISSING_PASSWORD" -> "Incorrect email or password."
+            "EMAIL_NOT_FOUND" -> "No account found with this email address. Please Sign Up first."
+            "USER_DISABLED" -> "This account has been disabled."
+            "TOO_MANY_ATTEMPTS_TRY_LATER", "QUOTA_EXCEEDED" -> "Too many requests. Please wait a minute and try again."
+            "OPERATION_NOT_ALLOWED" -> "Email/Password sign-in is disabled in Firebase Console."
+            "CREDENTIAL_TOO_OLD_LOGIN_AGAIN" -> "Please log in again with your password."
             "INVALID_IDP_RESPONSE", "INVALID_CREDENTIAL" -> "Google Sign-In verification failed. Try again."
             else -> if (fbCode.isNotBlank()) fbCode else "Authentication error (HTTP $code)."
         }
+    }
+
+    private companion object {
+        const val COOLDOWN_MS = 60_000L
     }
 }
