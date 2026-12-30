@@ -55,6 +55,16 @@ internal object TitleTrick {
 @Composable
 internal fun HomeTitle() {
     val style = LocalTextStyle.current.merge(TextStyle(color = Am.Navy, fontSize = 22.sp, fontWeight = FontWeight.Medium))
+    val liveName = AutoMotionUiSlots.liveBrand.appName.trim().ifBlank { TitleTrick.WORD }
+    if (liveName != TitleTrick.WORD) {
+        Text(
+            liveName,
+            style = style,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
+        return
+    }
     val measurer = rememberTextMeasurer()
     val at = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()

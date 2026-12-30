@@ -89,6 +89,7 @@ data class AdminOverviewPayload(
     val releaseDate: String,
     val downloadUrl: String,
     val forceUpdate: Boolean,
+    val appName: String = "",
     val userCount: Int,
     val recentUsers: List<AdminUserSummary>,
 )
@@ -579,6 +580,10 @@ class FirebaseAuthClient(
                     val obj = JSONObject(text)
                     val providers = obj.optJSONObject("providers")
                     val ver = obj.optJSONObject("version")
+                    val brandObj = obj.optJSONObject("brand")
+                    if (brandObj != null) {
+                        app.automotion.adminstudio.BrandStudioStore.applyServerBrandJson(context, brandObj)
+                    }
                     val arr = obj.optJSONArray("recentUsers")
                     val list = buildList {
                         if (arr != null) {
@@ -608,6 +613,7 @@ class FirebaseAuthClient(
                         releaseDate = ver?.optString("release_date", "").orEmpty(),
                         downloadUrl = ver?.optString("download_url", "").orEmpty(),
                         forceUpdate = ver?.optBoolean("force_update", false) == true,
+                        appName = brandObj?.optString("appName", "")?.trim().orEmpty(),
                         userCount = obj.optInt("userCount", list.size),
                         recentUsers = list,
                     )
@@ -623,6 +629,7 @@ class FirebaseAuthClient(
         versionName: String,
         downloadUrl: String,
         forceUpdate: Boolean,
+        appName: String = "",
     ): Result<String> {
         val session = sessionStore.currentSession()
         if (session == null || !session.isServerVerifiedAdmin || SecurityGuard.isCompromised(context)) {
@@ -635,12 +642,16 @@ class FirebaseAuthClient(
         return withContext(Dispatchers.IO) {
             runCatching {
                 val url = "${FirebaseAuthConfig.PROXY_BASE_URL.trimEnd('/')}/api/admin/version"
-                val jsonBody = JSONObject()
+                val jsonPayload = JSONObject()
                     .put("latest_version_code", versionCode)
                     .put("latest_version_name", versionName.trim())
                     .put("download_url", downloadUrl.trim())
                     .put("force_update", forceUpdate)
-                    .toString()
+                val cleanAppName = appName.trim()
+                if (cleanAppName.length >= 2) {
+                    jsonPayload.put("app_name", cleanAppName)
+                }
+                val jsonBody = jsonPayload.toString()
                 val conn = (URI(url).toURL().openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 8_000
@@ -663,7 +674,12 @@ class FirebaseAuthClient(
                             .ifBlank { "Update failed (HTTP $code)." }
                         throw IllegalStateException(msg)
                     }
-                    "Live version manifest saved (v$versionName, code $versionCode)."
+                    val respObj = runCatching { JSONObject(text) }.getOrNull()
+                    respObj?.optJSONObject("brand")?.let { brandJson ->
+                        app.automotion.adminstudio.BrandStudioStore.applyServerBrandJson(context, brandJson)
+                    }
+                    val activeLabel = cleanAppName.ifBlank { app.automotion.ui.home.AutoMotionUiSlots.liveBrand.appName }
+                    "Live branding & version saved ($activeLabel v$versionName, code $versionCode)."
                 } finally {
                     conn.disconnect()
                 }

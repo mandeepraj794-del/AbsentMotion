@@ -128,6 +128,13 @@ object BrandStudioStore {
         }
     }
 
+    fun applyServerBrandJson(context: Context, brandObj: JSONObject): AdminBrandProfile {
+        val local = loadLocal(context)
+        val updated = AdminBrandProfile.fromJson(brandObj, local)
+        applyToRuntime(context, updated, persist = true)
+        return updated
+    }
+
     suspend fun syncPublicBrandConfig(context: Context): Result<AdminBrandProfile> = withContext(Dispatchers.IO) {
         runCatching {
             val url = "${FirebaseAuthConfig.PROXY_BASE_URL.trimEnd('/')}/api/app/config"
@@ -145,8 +152,13 @@ object BrandStudioStore {
                 val raw = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use(BufferedReader::readText)
                 val obj = JSONObject(raw)
                 val brandObj = obj.optJSONObject("brand") ?: throw IllegalStateException("Brand config missing.")
+                val verObj = obj.optJSONObject("version")
                 val local = loadLocal(context)
-                val merged = AdminBrandProfile.fromJson(brandObj, local)
+                var merged = AdminBrandProfile.fromJson(brandObj, local)
+                val verName = verObj?.optString("latest_version_name", "")?.trim().orEmpty()
+                if (merged.versionLabelOverride.isBlank() && verName.isNotBlank() && verName != BuildConfig.VERSION_NAME) {
+                    merged = merged.copy(versionLabelOverride = verName)
+                }
                 applyToRuntime(context, merged, persist = true)
                 merged
             } finally {

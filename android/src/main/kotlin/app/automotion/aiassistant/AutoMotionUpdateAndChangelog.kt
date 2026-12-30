@@ -167,11 +167,15 @@ fun AutoMotionWhatsNewDialog(onClose: () -> Unit) {
     var sourceLabel by remember { mutableStateOf("Bundled offline changelog") }
 
     LaunchedEffect(Unit) {
+        val liveName = app.automotion.ui.home.AutoMotionUiSlots.liveBrand.appName.trim().ifBlank { "AutoMotion" }
         AutoMotionUpdater.fetchLatest(context).onSuccess { latest ->
             info = latest
-            sourceLabel = "Synced from AutoMotion server"
+            sourceLabel = "Synced from $liveName server"
         }
     }
+
+    val liveBrandState = app.automotion.ui.home.AutoMotionUiSlots.liveBrand
+    val displayVersion = liveBrandState.versionLabelOverride.trim().ifBlank { info.versionName }
 
     Dialog(
         onDismissRequest = onClose,
@@ -205,7 +209,7 @@ fun AutoMotionWhatsNewDialog(onClose: () -> Unit) {
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text("What's New", color = Am.HomeInk, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("Version ${info.versionName}${if (info.releaseDate.isNotBlank()) " • ${info.releaseDate}" else ""}", color = Am.HomeDim, fontSize = 12.sp)
+                    Text("Version $displayVersion${if (info.releaseDate.isNotBlank()) " • ${info.releaseDate}" else ""}", color = Am.HomeDim, fontSize = 12.sp)
                 }
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Am.HomeLine.copy(alpha = 0.5f)))
@@ -227,8 +231,7 @@ fun AutoMotionWhatsNewDialog(onClose: () -> Unit) {
                         .padding(16.dp),
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        val brand = app.automotion.ui.home.AutoMotionUiSlots.liveBrand
-                        Text("${brand.appName} v${info.versionName}", color = Am.HomeInk, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text("${liveBrandState.appName} v$displayVersion", color = Am.HomeInk, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         Text(sourceLabel, color = Am.HomeAccent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     }
                 }

@@ -188,6 +188,7 @@ class MainActivity : ComponentActivity() {
     private var openSettingsToApiTick by mutableIntStateOf(0)
     private var openAdminPanel by mutableStateOf(false)
     private var openCustomizationStudio by mutableStateOf(false)
+    private var openMcpCenter by mutableStateOf(false)
     private var displayScaleRevision by mutableIntStateOf(0)
     private var pendingAutoMotionUpdate by mutableStateOf<app.automotion.aiassistant.AutoMotionVersionInfo?>(null)
     private var pendingAuthHandoffCode by mutableStateOf<String?>(null)
@@ -229,6 +230,9 @@ class MainActivity : ComponentActivity() {
             editor = { editor },
             screenLabel = {
                 when {
+                    openMcpCenter -> "mcp"
+                    openAdminPanel -> "admin"
+                    openCustomizationStudio -> "studio"
                     deskSheet != null -> deskSheet?.name?.lowercase().orEmpty()
                     editor?.exportOpen == true || exportingFromList != null -> "export"
                     editor != null -> "editor"
@@ -240,15 +244,39 @@ class MainActivity : ComponentActivity() {
             onOpenProject = { id -> open(id) },
             onCloseEditor = { closeEditor() },
             onOpenSheet = { target ->
-                val next = when (target) {
-                    "settings" -> DeskSheet.Settings
-                    "help" -> DeskSheet.Help
-                    "shortcuts" -> DeskSheet.Shortcuts
-                    "about" -> DeskSheet.About
-                    "crash_logs" -> DeskSheet.CrashLogs
-                    else -> null
+                when (target) {
+                    "mcp", "mcp_docs" -> {
+                        openMcpCenter = true
+                        true
+                    }
+                    "admin" -> {
+                        if (aiAssistant.session?.isServerVerifiedAdmin == true) {
+                            openAdminPanel = true
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    "studio" -> {
+                        if (aiAssistant.session?.isServerVerifiedAdmin == true) {
+                            openCustomizationStudio = true
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    else -> {
+                        val next = when (target) {
+                            "settings" -> DeskSheet.Settings
+                            "help" -> DeskSheet.Help
+                            "shortcuts" -> DeskSheet.Shortcuts
+                            "about" -> DeskSheet.About
+                            "crash_logs" -> DeskSheet.CrashLogs
+                            else -> null
+                        }
+                        if (next != null) { deskSheet = next; true } else false
+                    }
                 }
-                if (next != null) { deskSheet = next; true } else false
             },
             onOpenMediaPicker = { MediaPicks.openFiles() },
             onOpenImportPicker = { projectPicker.launch(HomeProjectFileTypes) },
@@ -325,12 +353,20 @@ class MainActivity : ComponentActivity() {
         app.automotion.ui.home.AutoMotionUiSlots.adminStudioRow = {
             app.automotion.adminstudio.SettingsStudioEntryCard(aiAssistant) { openCustomizationStudio = true }
         }
+        app.automotion.ui.home.AutoMotionUiSlots.mcpControlRow = {
+            app.automotion.mcp.McpSettingsEntryCard(aiAssistant) { openMcpCenter = true }
+        }
         app.automotion.ui.home.AutoMotionUiSlots.homeAdminBar = {
-            app.automotion.aiassistant.HomeAdminModeBar(aiAssistant) { openAdminPanel = true }
+            app.automotion.aiassistant.HomeAdminModeBar(
+                controller = aiAssistant,
+                onOpenMcp = { openMcpCenter = true },
+                onClick = { openAdminPanel = true },
+            )
         }
         app.automotion.ui.home.AutoMotionUiSlots.physicalSmallestWidthDp = {
             app.automotion.aiassistant.DisplayScaleManager.defaultSmallestWidthDp()
         }
+        app.automotion.mcp.McpServiceHost.attach(this, aiAssistant)
         crashSaver = RecoveryHandler.install(recovery) { editor?.let { it.projectId to it.project } }
         val reopen = savedInstanceState?.getString(OPEN_PROJECT)
         lifecycleScope.launch {
@@ -435,6 +471,8 @@ class MainActivity : ComponentActivity() {
                         openAdminPanel = true
                     }
                     aiAssistant.refreshAccountSync(silent = true)
+                    app.automotion.mcp.McpServiceHost.refreshToolsMetadata(applicationContext)
+                    app.automotion.mcp.McpServiceHost.sync(applicationContext)
                     app.automotion.aiassistant.AutoMotionUpdater.fetchLatest(applicationContext).onSuccess { info ->
                         if (info.forceUpdate && info.versionCode > BuildConfig.VERSION_CODE) {
                             pendingAutoMotionUpdate = info
@@ -442,6 +480,9 @@ class MainActivity : ComponentActivity() {
                     }
                 } else {
                     openAdminPanel = false
+                    openCustomizationStudio = false
+                    openMcpCenter = false
+                    app.automotion.mcp.McpServiceHost.refreshToolsMetadata(applicationContext)
                 }
             }
             if (!aiAssistant.isSignedIn) {
@@ -607,13 +648,27 @@ class MainActivity : ComponentActivity() {
                             openAdminPanel = false
                             openCustomizationStudio = true
                         },
+                        onOpenMcpControl = {
+                            openAdminPanel = false
+                            openMcpCenter = true
+                        },
                         onClose = { openAdminPanel = false },
                     )
                 }
                 if (openCustomizationStudio) {
                     app.automotion.adminstudio.AdminCustomizationStudioDialog(
                         controller = aiAssistant,
+                        onOpenMcpControl = {
+                            openCustomizationStudio = false
+                            openMcpCenter = true
+                        },
                         onClose = { openCustomizationStudio = false },
+                    )
+                }
+                if (openMcpCenter) {
+                    app.automotion.mcp.McpControlPanelDialog(
+                        controller = aiAssistant,
+                        onClose = { openMcpCenter = false },
                     )
                 }
                 app.automotion.aiassistant.AiAssistantOverlayHost(aiAssistant)
@@ -1291,6 +1346,7 @@ class MainActivity : ComponentActivity() {
         if (Updater.calm == ::updateCalm) Updater.calm = { false }
         app.automotion.export.ExportEngine.release(engine)
         aiAssistant.release()
+        app.automotion.mcp.McpServiceHost.detach(this)
         app.automotion.ui.home.ApiSettingsSlot.row = null
         app.automotion.ui.home.ApiSettingsSlot.inlineInAi = null
         app.automotion.ui.home.ApiSettingsSlot.page = null
@@ -1301,6 +1357,7 @@ class MainActivity : ComponentActivity() {
         app.automotion.ui.home.AutoMotionUiSlots.checkUpdateAction = null
         app.automotion.ui.home.AutoMotionUiSlots.adminControlRow = null
         app.automotion.ui.home.AutoMotionUiSlots.adminStudioRow = null
+        app.automotion.ui.home.AutoMotionUiSlots.mcpControlRow = null
         app.automotion.ui.home.AutoMotionUiSlots.homeAdminBar = null
     }
 

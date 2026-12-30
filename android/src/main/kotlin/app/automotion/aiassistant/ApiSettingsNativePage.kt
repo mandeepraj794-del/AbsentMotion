@@ -62,6 +62,7 @@ fun ApiSettingsNativePage(
     var confirmSignOut by remember { mutableStateOf(false) }
     var openAdminCenter by remember { mutableStateOf(false) }
     var openCustomizationStudio by remember { mutableStateOf(false) }
+    var openMcpCenter by remember { mutableStateOf(false) }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         controller.permRevision++
@@ -658,6 +659,9 @@ fun ApiSettingsNativePage(
                     permLauncher.launch(allPermissions())
                 }
             }
+            app.automotion.mcp.McpSettingsEntryCard(controller) {
+                openMcpCenter = true
+            }
             val liveBrand = app.automotion.ui.home.AutoMotionUiSlots.liveBrand
             if (liveBrand.showBrandCredit && liveBrand.brandCredit.isNotBlank()) {
                 Text(
@@ -678,6 +682,10 @@ fun ApiSettingsNativePage(
                 openAdminCenter = false
                 openCustomizationStudio = true
             },
+            onOpenMcpControl = {
+                openAdminCenter = false
+                openMcpCenter = true
+            },
             onClose = { openAdminCenter = false },
         )
     }
@@ -685,7 +693,18 @@ fun ApiSettingsNativePage(
     if (openCustomizationStudio) {
         app.automotion.adminstudio.AdminCustomizationStudioDialog(
             controller = controller,
+            onOpenMcpControl = {
+                openCustomizationStudio = false
+                openMcpCenter = true
+            },
             onClose = { openCustomizationStudio = false },
+        )
+    }
+
+    if (openMcpCenter) {
+        app.automotion.mcp.McpControlPanelDialog(
+            controller = controller,
+            onClose = { openMcpCenter = false },
         )
     }
 

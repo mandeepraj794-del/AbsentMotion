@@ -54,6 +54,7 @@ fun AdminControlCenterDialog(
     controller: AiAssistantController,
     onOpenAiSettings: () -> Unit,
     onOpenCustomizationStudio: () -> Unit = {},
+    onOpenMcpControl: () -> Unit = {},
     onClose: () -> Unit,
 ) {
     val session = controller.session ?: return
@@ -69,6 +70,7 @@ fun AdminControlCenterDialog(
     var statusMsg by remember { mutableStateOf("") }
     var statusErr by remember { mutableStateOf(false) }
 
+    var appNameDraft by remember { mutableStateOf(app.automotion.ui.home.AutoMotionUiSlots.liveBrand.appName) }
     var versionCodeDraft by remember { mutableStateOf(BuildConfig.VERSION_CODE.toString()) }
     var versionNameDraft by remember { mutableStateOf(BuildConfig.VERSION_NAME) }
     var downloadUrlDraft by remember { mutableStateOf("") }
@@ -87,6 +89,7 @@ fun AdminControlCenterDialog(
         loading = false
         res.onSuccess { data ->
             overview = data
+            appNameDraft = data.appName.ifBlank { app.automotion.ui.home.AutoMotionUiSlots.liveBrand.appName }
             versionCodeDraft = data.versionCode.toString()
             versionNameDraft = data.versionName
             downloadUrlDraft = data.downloadUrl
@@ -179,6 +182,10 @@ fun AdminControlCenterDialog(
                             }
                         }
                     }
+                    AdminBtn("MCP Server & Docs (Agent Bridge + PDF)", primary = true) {
+                        onClose()
+                        onOpenMcpControl()
+                    }
                     AdminBtn("Sign Out Admin Session", danger = true) {
                         scope.launch {
                             controller.signOut()
@@ -196,8 +203,14 @@ fun AdminControlCenterDialog(
                     Text("TLS Certificate Pinning + R8 Obfuscation + Anti-Debug/Frida Active", color = Am.HomeDim, fontSize = 11.sp)
                 }
 
-                AdminCard("PRIVATE UPDATE SERVER CONFIG") {
-                    Text("Publishes directly to /api/automotion/version.json on your Cloud Run backend.", color = Am.HomeDim, fontSize = 11.sp)
+                AdminCard("APP IDENTITY & PRIVATE UPDATE SERVER") {
+                    Text("Publishes App Name & Version live across the app and /api/automotion/version.json.", color = Am.HomeDim, fontSize = 11.sp)
+                    Text("App Display Name", color = Am.HomeDim, fontSize = 11.sp)
+                    AdminInput(
+                        value = appNameDraft,
+                        hint = "AutoMotion",
+                        onChange = { if (it.length <= 32) appNameDraft = it },
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("Version Code", color = Am.HomeDim, fontSize = 11.sp)
@@ -213,7 +226,7 @@ fun AdminControlCenterDialog(
                             AdminInput(
                                 value = versionNameDraft,
                                 hint = "6.1.0",
-                                onChange = { versionNameDraft = it },
+                                onChange = { if (it.length <= 24) versionNameDraft = it },
                             )
                         }
                     }
@@ -231,10 +244,16 @@ fun AdminControlCenterDialog(
                         Switch(checked = forceUpdateDraft, onCheckedChange = { forceUpdateDraft = it })
                     }
                     AdminBtn(
-                        label = if (savingVersion) "Publishing..." else "Save Live Update Manifest",
+                        label = if (savingVersion) "Publishing..." else "Save App Name & Version Live",
                         primary = true,
                         enabled = !savingVersion,
                     ) {
+                        val cleanApp = appNameDraft.trim()
+                        if (cleanApp.length < 2) {
+                            statusMsg = "App Display Name must be at least 2 characters."
+                            statusErr = true
+                            return@AdminBtn
+                        }
                         val codeInt = versionCodeDraft.trim().toIntOrNull()
                         if (codeInt == null || codeInt <= 0) {
                             statusMsg = "Enter a valid positive integer version code."
@@ -248,6 +267,7 @@ fun AdminControlCenterDialog(
                                 versionName = versionNameDraft.trim(),
                                 downloadUrl = downloadUrlDraft.trim(),
                                 forceUpdate = forceUpdateDraft,
+                                appName = cleanApp,
                             )
                             savingVersion = false
                             res.onSuccess { msg ->
@@ -441,7 +461,7 @@ fun AdminControlRowCard(controller: AiAssistantController, onClick: () -> Unit) 
 }
 
 @Composable
-fun HomeAdminModeBar(controller: AiAssistantController, onClick: () -> Unit) {
+fun HomeAdminModeBar(controller: AiAssistantController, onOpenMcp: (() -> Unit)? = null, onClick: () -> Unit) {
     if (controller.session?.isServerVerifiedAdmin != true) return
     Row(
         modifier = Modifier
@@ -463,6 +483,19 @@ fun HomeAdminModeBar(controller: AiAssistantController, onClick: () -> Unit) {
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.weight(1f),
         )
+        if (onOpenMcp != null) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xFF06B6D4).copy(alpha = 0.18f))
+                    .border(1.dp, Color(0xFF06B6D4).copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                    .clickable(onClick = onOpenMcp)
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            ) {
+                Text("MCP", color = Color(0xFF06B6D4), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(8.dp))
+        }
         Text("Open", color = Color(0xFFA78BFA), fontSize = 11.sp, fontWeight = FontWeight.Bold)
     }
 }

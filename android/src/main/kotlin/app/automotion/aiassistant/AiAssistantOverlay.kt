@@ -879,8 +879,9 @@ private fun PanelHeader(
         )
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
+            val brandName = app.automotion.ui.home.AutoMotionUiSlots.liveBrand.appName.trim().ifBlank { "AutoMotion" }
             Text(
-                text = "AutoMotion AI",
+                text = "$brandName AI",
                 color = Color.White,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
@@ -894,6 +895,20 @@ private fun PanelHeader(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color(0xFF06B6D4).copy(alpha = 0.2f))
+                .border(1.dp, Color(0xFF06B6D4).copy(alpha = 0.65f), RoundedCornerShape(10.dp))
+                .clickable {
+                    controller.panelOpen = false
+                    controller.host.openScreen("mcp")
+                }
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+        ) {
+            Text("MCP", color = Color(0xFF67E8F9), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.width(6.dp))
         HeaderIconBtn(
             active = controller.voiceRepliesEnabled,
             onClick = { controller.setVoiceReplies(!controller.voiceRepliesEnabled) },

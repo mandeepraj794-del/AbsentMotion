@@ -98,6 +98,7 @@ fun SettingsStudioEntryCard(controller: AiAssistantController, onClick: () -> Un
 @Composable
 fun AdminCustomizationStudioDialog(
     controller: AiAssistantController,
+    onOpenMcpControl: () -> Unit = {},
     onClose: () -> Unit,
 ) {
     val session = controller.session ?: return
@@ -116,6 +117,9 @@ fun AdminCustomizationStudioDialog(
     var statusText by remember { mutableStateOf("") }
     var statusError by remember { mutableStateOf(false) }
     var versionCodeField by remember { mutableStateOf(draft.apkVersionCodeDraft.toString()) }
+    var syncLiveFromTab2 by remember { mutableStateOf(true) }
+    var tab2EditedName by remember { mutableStateOf(false) }
+    var tab2EditedVer by remember { mutableStateOf(false) }
     val certSha = remember { SecurityGuard.currentCertSha256(context) }
     val previewLogo = remember(draft.customLogoBase64) {
         BrandStudioStore.decodeBase64ImageBitmap(draft.customLogoBase64)
@@ -191,6 +195,20 @@ fun AdminCustomizationStudioDialog(
                     Text("App Customization Studio", color = Am.HomeInk, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     Text("No-code layout controls • Verified Admin only", color = Color(0xFF06B6D4), fontSize = 11.sp, fontWeight = FontWeight.Medium)
                 }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF06B6D4).copy(alpha = 0.16f))
+                        .border(1.dp, Color(0xFF06B6D4).copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                        .clickable {
+                            onClose()
+                            onOpenMcpControl()
+                        }
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                ) {
+                    Text("MCP", color = Color(0xFF06B6D4), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.width(6.dp))
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
@@ -470,7 +488,10 @@ fun AdminCustomizationStudioDialog(
                                 value = draft.apkLauncherLabelDraft,
                                 maxLen = BrandValidationLimits.MAX_LAUNCHER_LABEL,
                                 hint = "AutoMotion",
-                                onChange = { draft = draft.copy(apkLauncherLabelDraft = it.take(BrandValidationLimits.MAX_LAUNCHER_LABEL)) },
+                                onChange = {
+                                    tab2EditedName = true
+                                    draft = draft.copy(apkLauncherLabelDraft = it.take(BrandValidationLimits.MAX_LAUNCHER_LABEL))
+                                },
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Column(Modifier.weight(1f)) {
@@ -496,7 +517,10 @@ fun AdminCustomizationStudioDialog(
                                         value = draft.apkVersionNameDraft,
                                         maxLen = BrandValidationLimits.MAX_VERSION_LABEL,
                                         hint = "6.1.0",
-                                        onChange = { draft = draft.copy(apkVersionNameDraft = it.take(BrandValidationLimits.MAX_VERSION_LABEL)) },
+                                        onChange = {
+                                            tab2EditedVer = true
+                                            draft = draft.copy(apkVersionNameDraft = it.take(BrandValidationLimits.MAX_VERSION_LABEL))
+                                        },
                                     )
                                 }
                             }
@@ -507,6 +531,12 @@ fun AdminCustomizationStudioDialog(
                                 keyboardType = KeyboardType.Uri,
                                 hint = "https://drive.google.com/...",
                                 onChange = { draft = draft.copy(apkDownloadUrl = it.take(BrandValidationLimits.MAX_URL)) },
+                            )
+                            StudioSwitchRow(
+                                title = "Sync Name & Version Live Now",
+                                subtitle = "Applies Target Name/Version across Home, Settings, About & What's New immediately",
+                                checked = syncLiveFromTab2,
+                                onCheckedChange = { syncLiveFromTab2 = it },
                             )
                             StudioSwitchRow(
                                 title = "Force Update Dialog on Launch",
@@ -581,7 +611,15 @@ fun AdminCustomizationStudioDialog(
                         .background(if (saving) Am.HomeLine else Color(0xFF06B6D4))
                         .clickable(enabled = !saving) {
                             val codeParsed = versionCodeField.toIntOrNull() ?: 0
-                            val candidate = draft.copy(apkVersionCodeDraft = codeParsed)
+                            var candidate = draft.copy(apkVersionCodeDraft = codeParsed)
+                            if (syncLiveFromTab2) {
+                                if (tab2EditedName && candidate.apkLauncherLabelDraft.trim().length >= 2) {
+                                    candidate = candidate.copy(appName = candidate.apkLauncherLabelDraft.trim())
+                                }
+                                if (tab2EditedVer && candidate.apkVersionNameDraft.trim().isNotEmpty()) {
+                                    candidate = candidate.copy(versionLabelOverride = candidate.apkVersionNameDraft.trim())
+                                }
+                            }
                             val err = candidate.validate()
                             if (err != null) {
                                 statusText = err
@@ -595,6 +633,8 @@ fun AdminCustomizationStudioDialog(
                                 saving = false
                                 res.onSuccess { saved ->
                                     draft = saved
+                                    tab2EditedName = false
+                                    tab2EditedVer = false
                                     versionCodeField = saved.apkVersionCodeDraft.toString()
                                     statusText = "Published live across ${saved.appName}! Settings, About, Contacts & OTA Version updated."
                                     statusError = false

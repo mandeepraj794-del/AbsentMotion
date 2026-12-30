@@ -277,6 +277,7 @@ object AutoMotionUiSlots {
     var openUrl: ((app.automotion.platform.Context, String) -> Unit)? = null
     var adminControlRow: (@Composable () -> Unit)? = null
     var adminStudioRow: (@Composable () -> Unit)? = null
+    var mcpControlRow: (@Composable () -> Unit)? = null
     var homeAdminBar: (@Composable () -> Unit)? = null
     var physicalSmallestWidthDp: () -> Int = { 400 }
     var liveBrand by mutableStateOf(LiveBrandState())
@@ -299,6 +300,7 @@ private fun Main(
             Appear(0) { AppCard(settings, onWhatsNew) }
             AutoMotionUiSlots.adminControlRow?.let { admin -> Appear(1) { admin() } }
             AutoMotionUiSlots.adminStudioRow?.let { studio -> Appear(1) { studio() } }
+            AutoMotionUiSlots.mcpControlRow?.let { mcp -> Appear(1) { mcp() } }
             Appear(1) { WideTile(SettingsSection.Customization, swatches = true) { onOpen(SettingsSection.Customization) } }
             ApiSettingsSlot.row?.let { slot -> Appear(2) { slot(onOpenApi) } }
             Appear(2) {

@@ -174,6 +174,10 @@ internal fun QuickItem(id: String, settings: AppSettings, onAdvanced: () -> Unit
                 Spacer(Modifier.height(CardGap))
                 Box(Modifier.padding(horizontal = 6.dp)) { studio() }
             }
+            AutoMotionUiSlots.mcpControlRow?.let { mcp ->
+                Spacer(Modifier.height(CardGap))
+                Box(Modifier.padding(horizontal = 6.dp)) { mcp() }
+            }
         }
         "advanced" -> LinkRow(stringResource(R.string.settings_advanced_open), onClick = onAdvanced)
         "language" -> LinkRow(stringResource(R.string.settings_language), currentLanguage(LocalContext.current).nativeName) { onOpen(id) }
@@ -887,7 +891,8 @@ internal fun UpdateSettings(settings: AppSettings) {
         val custom = AutoMotionUiSlots.checkUpdateAction
         if (custom != null) custom(context) else Updates.check(context, settings, manual = true)
     }
-    val version = app.automotion.platform.appVersion().trim()
+    val brand = AutoMotionUiSlots.liveBrand
+    val version = brand.versionLabelOverride.trim().ifBlank { app.automotion.platform.appVersion().trim() }
     if (version.isNotEmpty()) {
         val spoken = stringResource(R.string.about_version, version)
         Text(

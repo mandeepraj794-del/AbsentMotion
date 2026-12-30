@@ -100,13 +100,34 @@ class AutoMotionToolBox(private val host: AiAssistantHost) {
         ),
         AiToolDefinition(
             name = "open_screen",
-            description = "Navigate to an app screen: home, settings, help, shortcuts, about, crash_logs, export, or ai_settings.",
+            description = "Navigate to an app screen: home, settings, help, shortcuts, about, crash_logs, export, ai_settings, mcp, mcp_docs, admin, or studio.",
             risk = ToolRisk.READ_ONLY,
             parametersJson = schema(
-                mapOf("screen" to str("Screen name: home, settings, help, shortcuts, about, crash_logs, export, or ai_settings.")),
+                mapOf("screen" to str("Screen name: home, settings, help, shortcuts, about, crash_logs, export, ai_settings, mcp, mcp_docs, admin, or studio.")),
                 listOf("screen"),
             ),
             execute = { args -> host.openScreen(args["screen"].orEmpty()) },
+        ),
+        AiToolDefinition(
+            name = "get_mcp_status",
+            description = "Inspect AutoMotion MCP server endpoints, local/bridge status, protocols, and SHA-256 verification info.",
+            risk = ToolRisk.READ_ONLY,
+            parametersJson = emptyObject(),
+            execute = {
+                val cfg = app.automotion.mcp.McpConfigStore(host.appContext)
+                val rt = app.automotion.mcp.McpRuntime.snapshot
+                val out = JSONObject()
+                    .put("localRunning", rt.localRunning)
+                    .put("loopbackUrl", cfg.loopbackMcpUrl())
+                    .put("lanUrl", if (cfg.lanExposed) cfg.lanMcpUrl() else "")
+                    .put("cloudMcpUrl", cfg.cloudMcpUrl())
+                    .put("cloudSseUrl", cfg.cloudSseUrl())
+                    .put("bridgeEnabled", cfg.remoteBridgeEnabled)
+                    .put("bridgeOnline", rt.bridgeOnline)
+                    .put("toolCount", rt.toolCount)
+                    .toString(2)
+                ToolStepResult(true, out)
+            },
         ),
         AiToolDefinition(
             name = "open_media_picker",
