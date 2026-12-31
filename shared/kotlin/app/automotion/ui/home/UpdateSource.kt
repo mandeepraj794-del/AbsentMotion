@@ -18,7 +18,7 @@ internal interface UpdateSource {
 internal val GitHubReleaseAssetHosts = setOf("objects.githubusercontent.com", "release-assets.githubusercontent.com")
 
 internal object GitHubSource : UpdateSource {
-    override val releases = "https://absentmotion-ai-proxy-516133101581.asia-southeast1.run.app/api/automotion/version.json"
+    override val releases = "https://automotion-ai-proxy-516133101581.asia-southeast1.run.app/api/automotion/version.json"
     override val signers = setOf(RELEASE_SIGNER)
 
     override fun asset(tag: String, name: String) = releases
@@ -26,8 +26,8 @@ internal object GitHubSource : UpdateSource {
     override fun allows(url: URI, first: Boolean): Boolean {
         if (!url.isAbsolute || url.isOpaque || !url.scheme.equals("https", ignoreCase = true)) return false
         val host = url.host?.lowercase(Locale.ROOT) ?: return false
-        return host == "absentmotion-ai-proxy-516133101581.asia-southeast1.run.app" ||
-            host == "absentmotion-ai-proxy-uybmy622ma-as.a.run.app"
+        return host == "automotion-ai-proxy-516133101581.asia-southeast1.run.app" ||
+            host == "automotion-ai-proxy-uybmy622ma-as.a.run.app"
     }
 }
 

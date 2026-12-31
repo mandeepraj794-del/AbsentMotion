@@ -160,14 +160,14 @@ class AutoMotionAiBridge(
                     ToolStepResult(false, "Open a project first to export it.")
                 }
             }
-            "settings", "help", "shortcuts", "about", "crash_logs", "mcp", "mcp_docs", "admin", "studio" -> {
+            "settings", "help", "shortcuts", "about", "crash_logs", "mcp", "mcp_docs", "account", "account_settings", "admin", "studio" -> {
                 if (onOpenSheet(screen.trim().lowercase())) {
                     ToolStepResult(true, "Opened $screen screen.")
                 } else {
                     ToolStepResult(false, "Screen '$screen' is unavailable in current session.")
                 }
             }
-            else -> ToolStepResult(false, "Unknown screen '$screen'. Use home, settings, help, shortcuts, about, crash_logs, export, ai_settings, mcp, mcp_docs, admin, or studio.")
+            else -> ToolStepResult(false, "Unknown screen '$screen'. Use home, settings, help, shortcuts, about, crash_logs, export, ai_settings, mcp, mcp_docs, account, admin, or studio.")
         }
     }
 
@@ -252,7 +252,7 @@ class AutoMotionAiBridge(
                     "dark" -> "Dark"
                     "light", "daylight" -> "Daylight"
                     "lightgreen" -> "LightGreen"
-                    "absentmotion", "default" -> "AutoMotion"
+                    "automotion", "default" -> "AutoMotion"
                     else -> v
                 }
                 s.theme = target

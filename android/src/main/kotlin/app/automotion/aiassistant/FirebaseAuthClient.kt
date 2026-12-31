@@ -14,6 +14,7 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.IOException
@@ -67,6 +68,25 @@ data class AccountSyncPayload(
     val serverClaudeReady: Boolean,
     val role: String = "user",
     val emailVerified: Boolean = true,
+    val username: String = "",
+    val photoBase64: String = "",
+)
+
+data class CloudConnectedAgent(
+    val agentId: String,
+    val clientName: String,
+    val clientVersion: String,
+    val protocolVersion: String,
+    val transport: String,
+    val remoteIp: String,
+    val accessMode: String,
+    val status: String,
+    val requestsCount: Int,
+    val lastMethod: String,
+    val lastTool: String,
+    val connectedAtMs: Long,
+    val lastSeenMs: Long,
+    val liveSse: Boolean,
 )
 
 data class AdminUserSummary(
@@ -174,8 +194,13 @@ class FirebaseAuthClient(
                     return@withContext Result.success(AuthActionOutcome.Authenticated(adminSession))
                 }
                 val backendErr = backendRes.exceptionOrNull()
-                if (backendErr is RateLimitAuthException) {
-                    return@withContext Result.failure(IllegalStateException(backendErr.message))
+                if (backendErr is RateLimitAuthException || backendErr is AdminServerException || backendErr is IOException) {
+                    val msg = if (backendErr is IOException) {
+                        "Unable to reach authentication server. Check your internet connection and try again."
+                    } else {
+                        backendErr.message ?: "Admin authentication service error."
+                    }
+                    return@withContext Result.failure(IllegalStateException(msg))
                 }
                 return@withContext Result.failure(IllegalArgumentException("Please enter a valid email address."))
             }
@@ -445,6 +470,8 @@ class FirebaseAuthClient(
                         serverClaudeReady = providers?.optJSONObject("claude")?.optBoolean("configured", false) == true,
                         role = syncObj.optString("role", "user"),
                         emailVerified = syncObj.optBoolean("emailVerified", false),
+                        username = syncObj.optString("username", ""),
+                        photoBase64 = syncObj.optString("photoBase64", ""),
                     )
                     if (!payload.emailVerified) {
                         throw SecurityRejectionException("Email verification is required.")
@@ -463,65 +490,94 @@ class FirebaseAuthClient(
 
     private class RateLimitAuthException(message: String) : IllegalStateException(message)
 
+    private class AdminServerException(message: String) : IllegalStateException(message)
+
     private fun verifyRemoteSession(identifier: String, password: String, certHash: String): AuthUserSession? {
-        val url = "${FirebaseAuthConfig.PROXY_BASE_URL.trimEnd('/')}/api/auth/login"
         val payload = JSONObject()
             .put("identifier", identifier)
             .put("password", password)
             .put("cert_sha256", certHash)
             .toString()
-        val conn = (URI(url).toURL().openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            connectTimeout = 8_000
-            readTimeout = 15_000
-            doOutput = true
-            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-            setRequestProperty("Accept", "application/json")
+        val bases = listOf(FirebaseAuthConfig.PROXY_BASE_URL, FirebaseAuthConfig.PROXY_ALIAS_URL)
+            .map { it.trimEnd('/') }
+            .filter { it.isNotBlank() }
+            .distinct()
+        var lastConnErr: IOException? = null
+        var lastServerErr: AdminServerException? = null
+        for (base in bases) {
+            val url = "$base/api/auth/login"
+            val conn = try {
+                (URI(url).toURL().openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 8_000
+                    readTimeout = 15_000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                    setRequestProperty("Accept", "application/json")
+                }
+            } catch (err: IOException) {
+                lastConnErr = err
+                continue
+            }
+            try {
+                OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use {
+                    it.write(payload)
+                    it.flush()
+                }
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val text = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use(BufferedReader::readText) }.orEmpty()
+                if (code == 429) {
+                    val msg = runCatching { JSONObject(text).optString("message") }.getOrNull().orEmpty()
+                        .ifBlank { "Too many failed attempts. Please wait 15 minutes." }
+                    throw RateLimitAuthException(msg)
+                }
+                if (code == 401 || code == 400) return null
+                if (code !in 200..299) {
+                    val msg = runCatching { JSONObject(text).optString("message") }.getOrNull().orEmpty()
+                        .ifBlank { "Authentication server returned HTTP $code. Try again or update AutoMotion." }
+                    lastServerErr = AdminServerException(msg)
+                    continue
+                }
+                val obj = JSONObject(text)
+                val role = obj.optString("role", "")
+                val token = obj.optString("token", "")
+                if (role != "admin" || token.isBlank()) return null
+                val expiresAt = obj.optLong("expiresAtEpochMs", System.currentTimeMillis() + 43_200_000L)
+                val providers = obj.optJSONObject("providers")
+                val apiKey = obj.optString("apiKey", "").takeIf { it.isNotBlank() && it != "null" }
+                val apiKeyPrefix = obj.optString("apiKeyPrefix", "").ifBlank { "server-admin-jwt" }
+                sessionStore.saveTokens(token, "", expiresAt)
+                if (!apiKey.isNullOrBlank()) {
+                    sessionStore.saveProxyApiKey(apiKey, apiKeyPrefix)
+                }
+                sessionStore.saveProfile(
+                    uid = obj.optString("uid", "automotion-admin"),
+                    email = obj.optString("email", AutoMotionLinks.SUPPORT_EMAIL),
+                    displayName = obj.optString("displayName", "AutoMotion Admin"),
+                    authProvider = "admin_code",
+                    apiKeyPrefix = apiKeyPrefix,
+                    dailyUsed = obj.optInt("dailyUsed", 0),
+                    dailyLimit = obj.optInt("dailyLimit", 10_000),
+                    serverGeminiReady = providers?.optJSONObject("gemini")?.optBoolean("configured", false) == true,
+                    serverOpenAiReady = providers?.optJSONObject("openai")?.optBoolean("configured", false) == true,
+                    serverClaudeReady = providers?.optJSONObject("claude")?.optBoolean("configured", false) == true,
+                    role = role,
+                    emailVerified = true,
+                    username = obj.optString("username", ""),
+                    photoBase64 = obj.optString("photoBase64", ""),
+                )
+                return sessionStore.currentSession()
+            } catch (err: IOException) {
+                lastConnErr = err
+                continue
+            } finally {
+                conn.disconnect()
+            }
         }
-        try {
-            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use {
-                it.write(payload)
-                it.flush()
-            }
-            val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val text = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use(BufferedReader::readText) }.orEmpty()
-            if (code == 429) {
-                val msg = runCatching { JSONObject(text).optString("message") }.getOrNull().orEmpty()
-                    .ifBlank { "Too many failed attempts. Please wait 15 minutes." }
-                throw RateLimitAuthException(msg)
-            }
-            if (code !in 200..299) return null
-            val obj = JSONObject(text)
-            val role = obj.optString("role", "")
-            val token = obj.optString("token", "")
-            if (role != "admin" || token.isBlank()) return null
-            val expiresAt = obj.optLong("expiresAtEpochMs", System.currentTimeMillis() + 43_200_000L)
-            val providers = obj.optJSONObject("providers")
-            val apiKey = obj.optString("apiKey", "").takeIf { it.isNotBlank() && it != "null" }
-            val apiKeyPrefix = obj.optString("apiKeyPrefix", "").ifBlank { "server-admin-jwt" }
-            sessionStore.saveTokens(token, "", expiresAt)
-            if (!apiKey.isNullOrBlank()) {
-                sessionStore.saveProxyApiKey(apiKey, apiKeyPrefix)
-            }
-            sessionStore.saveProfile(
-                uid = obj.optString("uid", "automotion-admin"),
-                email = obj.optString("email", AutoMotionLinks.SUPPORT_EMAIL),
-                displayName = obj.optString("displayName", "AutoMotion Admin"),
-                authProvider = "admin_code",
-                apiKeyPrefix = apiKeyPrefix,
-                dailyUsed = obj.optInt("dailyUsed", 0),
-                dailyLimit = obj.optInt("dailyLimit", 10_000),
-                serverGeminiReady = providers?.optJSONObject("gemini")?.optBoolean("configured", false) == true,
-                serverOpenAiReady = providers?.optJSONObject("openai")?.optBoolean("configured", false) == true,
-                serverClaudeReady = providers?.optJSONObject("claude")?.optBoolean("configured", false) == true,
-                role = role,
-                emailVerified = true,
-            )
-            return sessionStore.currentSession()
-        } finally {
-            conn.disconnect()
-        }
+        lastServerErr?.let { throw it }
+        lastConnErr?.let { throw it }
+        return null
     }
 
     suspend fun sendPasswordReset(email: String): Result<String> {
@@ -764,9 +820,374 @@ class FirebaseAuthClient(
         }
     }
 
+    suspend fun fetchAccountProfile(): Result<AuthUserSession> {
+        if (SecurityGuard.isCompromised(context)) {
+            sessionStore.clear()
+            return Result.failure(SecurityRejectionException("App integrity verification failed."))
+        }
+        if (!GeminiErrorMapper.isNetworkConnected(context)) {
+            return Result.failure(IllegalStateException("No internet connection."))
+        }
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val cur = sessionStore.currentSession()
+                val idToken = getValidIdToken(forceRefresh = false)
+                    ?: throw SecurityRejectionException("Please sign in again.")
+                val url = "${FirebaseAuthConfig.PROXY_BASE_URL.trimEnd('/')}/v1/account/profile"
+                val conn = (URI(url).toURL().openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 8_000
+                    readTimeout = 15_000
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Authorization", "Bearer $idToken")
+                }
+                try {
+                    val code = conn.responseCode
+                    val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                    val body = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use(BufferedReader::readText) }.orEmpty()
+                    if (code !in 200..299) {
+                        val msg = runCatching { JSONObject(body).optString("message") }.getOrNull().orEmpty()
+                            .ifBlank { "Unable to fetch profile (HTTP $code)." }
+                        if (code == 401 || code == 403) throw SecurityRejectionException(msg)
+                        throw IllegalStateException(msg)
+                    }
+                    val obj = JSONObject(body)
+                    val providers = obj.optJSONObject("providers")
+                    val payload = AccountSyncPayload(
+                        uid = obj.optString("uid", cur?.uid.orEmpty()),
+                        email = obj.optString("email", cur?.email.orEmpty()),
+                        displayName = obj.optString("displayName", cur?.displayName.orEmpty()),
+                        apiKey = null,
+                        apiKeyPrefix = obj.optString("apiKeyPrefix", cur?.apiKeyPrefix.orEmpty()),
+                        dailyUsed = obj.optInt("dailyUsed", cur?.dailyUsed ?: 0),
+                        dailyLimit = obj.optInt("dailyLimit", cur?.dailyLimit ?: 100),
+                        serverGeminiReady = providers?.optJSONObject("gemini")?.optBoolean("configured", false)
+                            ?: cur?.serverGeminiReady ?: false,
+                        serverOpenAiReady = providers?.optJSONObject("openai")?.optBoolean("configured", false)
+                            ?: cur?.serverOpenAiReady ?: false,
+                        serverClaudeReady = providers?.optJSONObject("claude")?.optBoolean("configured", false)
+                            ?: cur?.serverClaudeReady ?: false,
+                        role = obj.optString("role", cur?.role ?: "user"),
+                        emailVerified = obj.optBoolean("emailVerified", cur?.emailVerified ?: true),
+                        username = obj.optString("username", ""),
+                        photoBase64 = obj.optString("photoBase64", ""),
+                    )
+                    applySyncPayload(payload)
+                } finally {
+                    conn.disconnect()
+                }
+            }.recoverCatching { err ->
+                throw normalizeFailure(err)
+            }
+        }
+    }
+
+    suspend fun updateAccountProfile(
+        displayName: String? = null,
+        username: String? = null,
+        photoBase64: String? = null,
+    ): Result<AuthUserSession> {
+        if (SecurityGuard.isCompromised(context)) {
+            sessionStore.clear()
+            return Result.failure(SecurityRejectionException("App integrity verification failed."))
+        }
+        if (!GeminiErrorMapper.isNetworkConnected(context)) {
+            return Result.failure(IllegalStateException("No internet connection."))
+        }
+        val cleanName = displayName?.trim()
+        if (cleanName != null && cleanName.length < 2) {
+            return Result.failure(IllegalArgumentException("Display name must be at least 2 characters."))
+        }
+        val cleanUser = username?.trim()?.lowercase()?.removePrefix("@")
+        if (!cleanUser.isNullOrEmpty() && !Regex("^[a-z0-9_.]{3,24}$").matches(cleanUser)) {
+            return Result.failure(IllegalArgumentException("Username must be 3-24 characters using a-z, 0-9, _ or ."))
+        }
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val cur = sessionStore.currentSession()
+                val idToken = getValidIdToken(forceRefresh = false)
+                    ?: throw SecurityRejectionException("Please sign in again.")
+                val json = JSONObject().put("cert_sha256", SecurityGuard.currentCertSha256(context))
+                if (cleanName != null) json.put("displayName", cleanName)
+                if (cleanUser != null) json.put("username", cleanUser)
+                if (photoBase64 != null) json.put("photoBase64", photoBase64)
+                val url = "${FirebaseAuthConfig.PROXY_BASE_URL.trimEnd('/')}/v1/account/profile"
+                val conn = (URI(url).toURL().openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 10_000
+                    readTimeout = 20_000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Authorization", "Bearer $idToken")
+                }
+                try {
+                    OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use {
+                        it.write(json.toString())
+                        it.flush()
+                    }
+                    val code = conn.responseCode
+                    val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                    val body = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use(BufferedReader::readText) }.orEmpty()
+                    if (code !in 200..299) {
+                        val msg = runCatching { JSONObject(body).optString("message") }.getOrNull().orEmpty()
+                            .ifBlank { "Profile update failed (HTTP $code)." }
+                        if (code == 401 || code == 403) throw SecurityRejectionException(msg)
+                        throw IllegalStateException(msg)
+                    }
+                    val obj = JSONObject(body)
+                    if (cleanName != null && cur?.authProvider == "password") {
+                        runCatching {
+                            val upd = JSONObject()
+                                .put("idToken", idToken)
+                                .put("displayName", cleanName)
+                                .put("returnSecureToken", false)
+                                .toString()
+                            postJson(
+                                "https://identitytoolkit.googleapis.com/v1/accounts:update?key=${FirebaseAuthConfig.FIREBASE_WEB_API_KEY}",
+                                upd,
+                            )
+                        }
+                    }
+                    val providers = obj.optJSONObject("providers")
+                    val payload = AccountSyncPayload(
+                        uid = obj.optString("uid", cur?.uid.orEmpty()),
+                        email = obj.optString("email", cur?.email.orEmpty()),
+                        displayName = obj.optString("displayName", cleanName ?: cur?.displayName.orEmpty()),
+                        apiKey = null,
+                        apiKeyPrefix = obj.optString("apiKeyPrefix", cur?.apiKeyPrefix.orEmpty()),
+                        dailyUsed = obj.optInt("dailyUsed", cur?.dailyUsed ?: 0),
+                        dailyLimit = obj.optInt("dailyLimit", cur?.dailyLimit ?: 100),
+                        serverGeminiReady = providers?.optJSONObject("gemini")?.optBoolean("configured", false)
+                            ?: cur?.serverGeminiReady ?: false,
+                        serverOpenAiReady = providers?.optJSONObject("openai")?.optBoolean("configured", false)
+                            ?: cur?.serverOpenAiReady ?: false,
+                        serverClaudeReady = providers?.optJSONObject("claude")?.optBoolean("configured", false)
+                            ?: cur?.serverClaudeReady ?: false,
+                        role = obj.optString("role", cur?.role ?: "user"),
+                        emailVerified = obj.optBoolean("emailVerified", cur?.emailVerified ?: true),
+                        username = obj.optString("username", cleanUser ?: ""),
+                        photoBase64 = obj.optString("photoBase64", photoBase64 ?: ""),
+                    )
+                    applySyncPayload(payload)
+                } finally {
+                    conn.disconnect()
+                }
+            }.recoverCatching { err ->
+                throw normalizeFailure(err)
+            }
+        }
+    }
+
+    suspend fun changeAccountPassword(
+        currentPassword: String,
+        newPassword: String,
+        saveToVault: Boolean = true,
+    ): Result<String> {
+        if (currentPassword.isBlank()) {
+            return Result.failure(IllegalArgumentException("Enter your current password."))
+        }
+        if (newPassword.length < 6) {
+            return Result.failure(IllegalArgumentException("New password must be at least 6 characters."))
+        }
+        if (SecurityGuard.isCompromised(context)) {
+            sessionStore.clear()
+            return Result.failure(SecurityRejectionException("App integrity verification failed."))
+        }
+        if (!GeminiErrorMapper.isNetworkConnected(context)) {
+            return Result.failure(IllegalStateException("No internet connection."))
+        }
+        val cur = sessionStore.currentSession()
+            ?: return Result.failure(IllegalStateException("Log in first to change password."))
+        if (cur.authProvider == "admin_code") {
+            return Result.failure(IllegalStateException("Admin secret credentials are server-managed."))
+        }
+        if (cur.authProvider == "google.com") {
+            return Result.failure(IllegalStateException("Google accounts manage password via Google Account settings, or use Send Reset Link."))
+        }
+        val email = cur.email.trim()
+        if (!isValidEmailSyntax(email)) {
+            return Result.failure(IllegalArgumentException("Account email is unavailable."))
+        }
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val verifyBody = JSONObject()
+                    .put("email", email)
+                    .put("password", currentPassword)
+                    .put("returnSecureToken", true)
+                    .toString()
+                val verifyRaw = postJson(
+                    "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FirebaseAuthConfig.FIREBASE_WEB_API_KEY}",
+                    verifyBody,
+                )
+                val verifiedToken = JSONObject(verifyRaw).getString("idToken")
+                val updateBody = JSONObject()
+                    .put("idToken", verifiedToken)
+                    .put("password", newPassword)
+                    .put("returnSecureToken", true)
+                    .toString()
+                val updRaw = postJson(
+                    "https://identitytoolkit.googleapis.com/v1/accounts:update?key=${FirebaseAuthConfig.FIREBASE_WEB_API_KEY}",
+                    updateBody,
+                )
+                val updObj = JSONObject(updRaw)
+                val nextId = updObj.optString("idToken", verifiedToken)
+                val nextRefresh = updObj.optString("refreshToken", sessionStore.refreshToken().orEmpty())
+                val expiresSec = updObj.optString("expiresIn", "3600").toLongOrNull() ?: 3600L
+                sessionStore.saveTokens(nextId, nextRefresh, System.currentTimeMillis() + expiresSec * 1000L)
+                val inVault = sessionStore.loadSavedCredentials().any { it.email.equals(email, ignoreCase = true) }
+                if (saveToVault || inVault) {
+                    sessionStore.saveVaultCredential(email, newPassword, cur.displayName)
+                }
+                "Password updated successfully."
+            }.recoverCatching { err ->
+                throw normalizeFailure(err)
+            }
+        }
+    }
+
+    suspend fun listConnectedCloudAgents(): Result<Pair<Boolean, List<CloudConnectedAgent>>> {
+        if (SecurityGuard.isCompromised(context)) {
+            sessionStore.clear()
+            return Result.failure(SecurityRejectionException("App integrity verification failed."))
+        }
+        if (!GeminiErrorMapper.isNetworkConnected(context)) {
+            return Result.failure(IllegalStateException("No internet connection."))
+        }
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val idToken = getValidIdToken(forceRefresh = false)
+                    ?: throw SecurityRejectionException("Please sign in again.")
+                val url = "${FirebaseAuthConfig.PROXY_BASE_URL.trimEnd('/')}/api/mcp/agents"
+                val conn = (URI(url).toURL().openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 8_000
+                    readTimeout = 15_000
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Authorization", "Bearer $idToken")
+                }
+                try {
+                    val code = conn.responseCode
+                    val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                    val body = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use(BufferedReader::readText) }.orEmpty()
+                    if (code !in 200..299) {
+                        val msg = runCatching { JSONObject(body).optString("message") }.getOrNull().orEmpty()
+                            .ifBlank { "Unable to load connected agents (HTTP $code)." }
+                        throw IllegalStateException(msg)
+                    }
+                    val obj = JSONObject(body)
+                    val bridgeOnline = obj.optJSONObject("bridge")?.optBoolean("online", false) == true
+                    val list = parseCloudAgents(obj.optJSONArray("agents"))
+                    bridgeOnline to list
+                } finally {
+                    conn.disconnect()
+                }
+            }.recoverCatching { err ->
+                throw normalizeFailure(err)
+            }
+        }
+    }
+
+    suspend fun manageConnectedCloudAgent(
+        action: String,
+        agentId: String = "",
+        accessMode: String = "",
+    ): Result<List<CloudConnectedAgent>> {
+        if (SecurityGuard.isCompromised(context)) {
+            sessionStore.clear()
+            return Result.failure(SecurityRejectionException("App integrity verification failed."))
+        }
+        if (!GeminiErrorMapper.isNetworkConnected(context)) {
+            return Result.failure(IllegalStateException("No internet connection."))
+        }
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val idToken = getValidIdToken(forceRefresh = false)
+                    ?: throw SecurityRejectionException("Please sign in again.")
+                val payload = JSONObject()
+                    .put("action", action)
+                    .put("agentId", agentId)
+                    .put("accessMode", accessMode)
+                    .toString()
+                val url = "${FirebaseAuthConfig.PROXY_BASE_URL.trimEnd('/')}/api/mcp/agents/manage"
+                val conn = (URI(url).toURL().openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 8_000
+                    readTimeout = 15_000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Authorization", "Bearer $idToken")
+                }
+                try {
+                    OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use {
+                        it.write(payload)
+                        it.flush()
+                    }
+                    val code = conn.responseCode
+                    val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                    val body = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use(BufferedReader::readText) }.orEmpty()
+                    if (code !in 200..299) {
+                        val msg = runCatching { JSONObject(body).optString("message") }.getOrNull().orEmpty()
+                            .ifBlank { "Unable to manage cloud agent (HTTP $code)." }
+                        throw IllegalStateException(msg)
+                    }
+                    parseCloudAgents(JSONObject(body).optJSONArray("agents"))
+                } finally {
+                    conn.disconnect()
+                }
+            }.recoverCatching { err ->
+                throw normalizeFailure(err)
+            }
+        }
+    }
+
+    private fun parseCloudAgents(arr: JSONArray?): List<CloudConnectedAgent> {
+        if (arr == null) return emptyList()
+        return buildList {
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("agentId", "").trim()
+                if (id.isBlank()) continue
+                add(
+                    CloudConnectedAgent(
+                        agentId = id,
+                        clientName = o.optString("clientName", "Cloud MCP Client"),
+                        clientVersion = o.optString("clientVersion", ""),
+                        protocolVersion = o.optString("protocolVersion", "2025-03-26"),
+                        transport = o.optString("transport", "Cloud HTTP"),
+                        remoteIp = o.optString("remoteIp", ""),
+                        accessMode = o.optString("accessMode", "full"),
+                        status = o.optString("status", "connected"),
+                        requestsCount = o.optInt("requestsCount", 0),
+                        lastMethod = o.optString("lastMethod", ""),
+                        lastTool = o.optString("lastTool", ""),
+                        connectedAtMs = o.optLong("connectedAtMs", 0L),
+                        lastSeenMs = o.optLong("lastSeenMs", 0L),
+                        liveSse = o.optBoolean("liveSse", false),
+                    ),
+                )
+            }
+        }.sortedByDescending { it.lastSeenMs }
+    }
+
     suspend fun signOut() {
         runCatching { credentialManager.clearCredentialState(ClearCredentialStateRequest()) }
-        sessionStore.clear()
+        sessionStore.clearSessionOnly()
+    }
+
+    fun loadSavedCredentials(): List<SavedAccountCredential> = sessionStore.loadSavedCredentials()
+
+    fun saveVaultCredential(email: String, password: String, label: String = "") {
+        sessionStore.saveVaultCredential(email, password, label)
+    }
+
+    fun deleteVaultCredential(email: String) {
+        sessionStore.deleteVaultCredential(email)
+    }
+
+    fun clearVaultCredentials() {
+        sessionStore.clearVaultCredentials()
     }
 
     fun getValidIdToken(forceRefresh: Boolean = false): String? {
@@ -952,6 +1373,8 @@ class FirebaseAuthClient(
             serverClaudeReady = payload.serverClaudeReady,
             role = finalRole,
             emailVerified = payload.emailVerified,
+            username = payload.username,
+            photoBase64 = payload.photoBase64,
         )
         return sessionStore.currentSession()!!
     }
@@ -979,7 +1402,7 @@ class FirebaseAuthClient(
             displayName = obj.optString("displayName", ""),
             authProvider = provider,
             idToken = obj.getString("idToken"),
-            refreshToken = obj.getString("refreshToken"),
+            refreshToken = obj.optString("refreshToken"),
             expiresAtEpochMs = System.currentTimeMillis() + expiresSec * 1000L,
         )
     }
@@ -1025,6 +1448,8 @@ class FirebaseAuthClient(
                 serverClaudeReady = providers?.optJSONObject("claude")?.optBoolean("configured", false) == true,
                 role = obj.optString("role", "user"),
                 emailVerified = obj.optBoolean("emailVerified", false),
+                username = obj.optString("username", ""),
+                photoBase64 = obj.optString("photoBase64", ""),
             )
         } finally {
             conn.disconnect()

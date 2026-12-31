@@ -178,6 +178,10 @@ internal fun QuickItem(id: String, settings: AppSettings, onAdvanced: () -> Unit
                 Spacer(Modifier.height(CardGap))
                 Box(Modifier.padding(horizontal = 6.dp)) { mcp() }
             }
+            AutoMotionUiSlots.accountSettingsRow?.let { acc ->
+                Spacer(Modifier.height(CardGap))
+                Box(Modifier.padding(horizontal = 6.dp)) { acc() }
+            }
         }
         "advanced" -> LinkRow(stringResource(R.string.settings_advanced_open), onClick = onAdvanced)
         "language" -> LinkRow(stringResource(R.string.settings_language), currentLanguage(LocalContext.current).nativeName) { onOpen(id) }

@@ -86,7 +86,7 @@ internal fun rememberReportLinks(): ReportLinks {
 }
 
 internal object ReadmeSource : UpdateSource {
-    override val releases = "https://absentmotion-ai-proxy-516133101581.asia-southeast1.run.app/api/automotion/version.json"
+    override val releases = "https://automotion-ai-proxy-516133101581.asia-southeast1.run.app/api/automotion/version.json"
     override fun asset(tag: String, name: String) = releases
 
     override fun allows(url: URI, first: Boolean): Boolean = false

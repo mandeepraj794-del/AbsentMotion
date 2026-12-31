@@ -158,7 +158,18 @@ class AutoMotionMcpEngine(
 
     fun visibleToolCount(): Int = catalog(isAdminSession()).size
 
-    fun handlePayload(rawBody: String): String? {
+    fun isReadOnlyTool(toolName: String): Boolean {
+        if (toolName in setOf("get_mcp_status", "cloud_get_app_config", "cloud_ai_list_models", "admin_get_overview")) {
+            return true
+        }
+        return toolBox.find(toolName)?.risk == ToolRisk.READ_ONLY
+    }
+
+    fun handlePayload(
+        rawBody: String,
+        agentAccessMode: String = ConnectedAgentRecord.MODE_FULL,
+        onAgentActivity: ((method: String, clientName: String, clientVersion: String, protocolVersion: String, toolName: String) -> Unit)? = null,
+    ): String? {
         val trimmed = rawBody.trim()
         if (trimmed.isEmpty()) {
             return rpcError(JSONObject.NULL, -32700, "Empty JSON-RPC payload.").toString()
@@ -175,17 +186,21 @@ class AutoMotionMcpEngine(
                 if (item == null) {
                     replies.put(rpcError(JSONObject.NULL, -32600, "Invalid Request"))
                 } else {
-                    handleSingle(item)?.let { replies.put(it) }
+                    handleSingle(item, agentAccessMode, onAgentActivity)?.let { replies.put(it) }
                 }
             }
             return if (replies.length() == 0) null else replies.toString()
         }
         val obj = runCatching { JSONObject(trimmed) }.getOrNull()
             ?: return rpcError(JSONObject.NULL, -32700, "Parse error: invalid JSON.").toString()
-        return handleSingle(obj)?.toString()
+        return handleSingle(obj, agentAccessMode, onAgentActivity)?.toString()
     }
 
-    private fun handleSingle(req: JSONObject): JSONObject? {
+    private fun handleSingle(
+        req: JSONObject,
+        agentAccessMode: String = ConnectedAgentRecord.MODE_FULL,
+        onAgentActivity: ((method: String, clientName: String, clientVersion: String, protocolVersion: String, toolName: String) -> Unit)? = null,
+    ): JSONObject? {
         val rawId = if (req.has("id")) req.get("id") else null
         val isNotification = rawId == null || rawId === JSONObject.NULL
         val safeId: Any = rawId ?: JSONObject.NULL
@@ -197,6 +212,20 @@ class AutoMotionMcpEngine(
         }
         if (method.startsWith("notifications/")) {
             return null
+        }
+
+        val cInfo = params.optJSONObject("clientInfo")
+        val cName = cInfo?.optString("name", "")?.trim().orEmpty()
+        val cVer = cInfo?.optString("version", "")?.trim().orEmpty()
+        val pVer = if (method == "initialize") params.optString("protocolVersion", McpConfigStore.MCP_PROTOCOL_LATEST) else ""
+        val calledTool = if (method == "tools/call") params.optString("name", "").trim() else ""
+        onAgentActivity?.invoke(method, cName, cVer, pVer, calledTool)
+
+        if (agentAccessMode == ConnectedAgentRecord.MODE_REVOKED) {
+            return if (isNotification) null else rpcError(safeId, -32003, "This AI agent was disconnected in AutoMotion Account Settings.")
+        }
+        if (agentAccessMode == ConnectedAgentRecord.MODE_PAUSED) {
+            return if (isNotification) null else rpcError(safeId, -32003, "This AI agent is paused in AutoMotion Account Settings.")
         }
 
         val outcome = when (method) {
@@ -247,6 +276,9 @@ class AutoMotionMcpEngine(
                 val argsObj = params.optJSONObject("arguments") ?: JSONObject()
                 if (name.isEmpty()) {
                     return if (isNotification) null else rpcError(safeId, -32602, "Tool name is required.")
+                }
+                if (agentAccessMode == ConnectedAgentRecord.MODE_READ_ONLY && !isReadOnlyTool(name)) {
+                    return if (isNotification) null else rpcError(safeId, -32003, "Read-Only restriction enabled for this AI agent in Account Settings.")
                 }
                 runBlocking {
                     executeToolRaw(name, argsObj)

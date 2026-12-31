@@ -37,10 +37,37 @@ data class McpRuntimeSnapshot(
     val toolCount: Int = 0,
 )
 
+data class ConnectedAgentRecord(
+    val agentId: String,
+    val source: String,
+    val clientName: String,
+    val clientVersion: String = "",
+    val protocolVersion: String = McpConfigStore.MCP_PROTOCOL_LATEST,
+    val transport: String = "HTTP",
+    val remoteIp: String = "",
+    val sessionId: String = "",
+    val accessMode: String = MODE_FULL,
+    val status: String = "Connected",
+    val requestsCount: Int = 0,
+    val lastMethod: String = "",
+    val lastTool: String = "",
+    val connectedAtMs: Long = 0L,
+    val lastSeenMs: Long = 0L,
+    val liveSse: Boolean = false,
+) {
+    companion object {
+        const val MODE_FULL = "full"
+        const val MODE_READ_ONLY = "read_only"
+        const val MODE_PAUSED = "paused"
+        const val MODE_REVOKED = "revoked"
+    }
+}
+
 object McpRuntime {
     var snapshot by mutableStateOf(McpRuntimeSnapshot())
     var selfTesting by mutableStateOf(false)
     var lastSelfTestReport by mutableStateOf("")
+    var localAgents by mutableStateOf<List<ConnectedAgentRecord>>(emptyList())
 }
 
 class McpConfigStore(context: Context) {
@@ -74,7 +101,7 @@ class McpConfigStore(context: Context) {
 
     fun getOrCreateLocalToken(): String {
         val existing = decrypt(KEY_LOCAL_TOKEN_ENC)?.trim().orEmpty()
-        if (existing.startsWith("am_local_") && existing.length >= 24) {
+        if (existing.length >= 12) {
             return existing
         }
         return rotateLocalToken()
@@ -89,6 +116,16 @@ class McpConfigStore(context: Context) {
         return fresh
     }
 
+    fun setCustomLocalToken(rawToken: String): Result<String> = runCatching {
+        val clean = rawToken.trim()
+        require(clean.length in 12..128) { "Token must be 12 to 128 characters long." }
+        require(clean.none { it.isWhitespace() || it.code < 33 || it.code > 126 }) {
+            "Token must contain printable ASCII characters without spaces."
+        }
+        prefs.edit().putString(KEY_LOCAL_TOKEN_ENC, encrypt(clean)).apply()
+        clean
+    }
+
     fun verifyLocalToken(presented: String): Boolean {
         val clean = presented.trim()
         if (clean.isEmpty()) return false
@@ -96,6 +133,83 @@ class McpConfigStore(context: Context) {
         val a = sha256Bytes(clean)
         val b = sha256Bytes(expected)
         return MessageDigest.isEqual(a, b)
+    }
+
+    fun getLocalAgentMode(agentId: String): String {
+        val stored = prefs.getString("$KEY_AGENT_MODE_PREFIX$agentId", ConnectedAgentRecord.MODE_FULL).orEmpty()
+        return if (stored in setOf(
+                ConnectedAgentRecord.MODE_FULL,
+                ConnectedAgentRecord.MODE_READ_ONLY,
+                ConnectedAgentRecord.MODE_PAUSED,
+                ConnectedAgentRecord.MODE_REVOKED,
+            )
+        ) stored else ConnectedAgentRecord.MODE_FULL
+    }
+
+    fun setLocalAgentMode(agentId: String, mode: String) {
+        prefs.edit().putString("$KEY_AGENT_MODE_PREFIX$agentId", mode).apply()
+    }
+
+    fun clearLocalAgentPolicy(agentId: String) {
+        prefs.edit().remove("$KEY_AGENT_MODE_PREFIX$agentId").apply()
+    }
+
+    fun loadPersistedLocalAgents(): List<ConnectedAgentRecord> {
+        val raw = prefs.getString(KEY_LOCAL_AGENTS_JSON, "").orEmpty()
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("agentId", "").trim()
+                    if (id.isEmpty()) continue
+                    val mode = getLocalAgentMode(id)
+                    add(
+                        ConnectedAgentRecord(
+                            agentId = id,
+                            source = "Local",
+                            clientName = o.optString("clientName", "Local Agent"),
+                            clientVersion = o.optString("clientVersion", ""),
+                            protocolVersion = o.optString("protocolVersion", MCP_PROTOCOL_LATEST),
+                            transport = o.optString("transport", "Local HTTP"),
+                            remoteIp = o.optString("remoteIp", "127.0.0.1"),
+                            sessionId = o.optString("sessionId", ""),
+                            accessMode = mode,
+                            status = statusForMode(mode, liveSse = false),
+                            requestsCount = o.optInt("requestsCount", 0),
+                            lastMethod = o.optString("lastMethod", ""),
+                            lastTool = o.optString("lastTool", ""),
+                            connectedAtMs = o.optLong("connectedAtMs", 0L),
+                            lastSeenMs = o.optLong("lastSeenMs", 0L),
+                            liveSse = false,
+                        ),
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun savePersistedLocalAgents(list: List<ConnectedAgentRecord>) {
+        val arr = JSONArray()
+        list.take(24).forEach { a ->
+            arr.put(
+                JSONObject()
+                    .put("agentId", a.agentId)
+                    .put("clientName", a.clientName)
+                    .put("clientVersion", a.clientVersion)
+                    .put("protocolVersion", a.protocolVersion)
+                    .put("transport", a.transport)
+                    .put("remoteIp", a.remoteIp)
+                    .put("sessionId", a.sessionId)
+                    .put("requestsCount", a.requestsCount)
+                    .put("lastMethod", a.lastMethod)
+                    .put("lastTool", a.lastTool)
+                    .put("connectedAtMs", a.connectedAtMs)
+                    .put("lastSeenMs", a.lastSeenMs),
+            )
+        }
+        prefs.edit().putString(KEY_LOCAL_AGENTS_JSON, arr.toString()).apply()
     }
 
     fun bindHost(): String = if (lanExposed) "0.0.0.0" else "127.0.0.1"
@@ -134,7 +248,7 @@ class McpConfigStore(context: Context) {
 
     fun cloudMcpUrl(): String = "${cloudBaseUrl()}/mcp"
 
-    fun cloudMirrorMcpUrl(): String = "https://absentmotion-ai-proxy-516133101581.asia-southeast1.run.app/mcp"
+    fun cloudMirrorMcpUrl(): String = "${FirebaseAuthConfig.PROXY_ALIAS_URL.trimEnd('/')}/mcp"
 
     fun cloudSseUrl(): String = "${cloudBaseUrl()}/sse"
 
@@ -279,6 +393,7 @@ class McpConfigStore(context: Context) {
         const val RELEASE_CERT_SHA256 = "60a02903c2b6ecc65c96123672d825d1f798d80a043e5f0337763a90258f8dd7"
         val TLS_SPKI_PINS = listOf(
             "hxqRlPTu1bMS/0DITB1SSu0vd4u/8l8TjPgfaAp63Gc=",
+            "YPtHaftLw6/0vnc2BnNKGF54xiCA28WFcccjkA4ypCM=",
             "mEflZT5enoR1FuXLgYYGqnVEoZvmf9c2bVBpiOjYQ0c=",
             "CLOmM1/OXvSPjw5UOYbAf9GKOxImEp9hhku9W90fHMk=",
         )
@@ -291,8 +406,17 @@ class McpConfigStore(context: Context) {
         private const val KEY_PORT = "mcp_port"
         private const val KEY_REMOTE_BRIDGE = "mcp_remote_bridge"
         private const val KEY_LOCAL_TOKEN_ENC = "mcp_local_token_enc"
+        private const val KEY_AGENT_MODE_PREFIX = "mcp_agent_mode_"
+        private const val KEY_LOCAL_AGENTS_JSON = "mcp_local_agents_v1"
         private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
         private const val KEY_ALIAS = "automotion_mcp_aes"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
+
+        fun statusForMode(mode: String, liveSse: Boolean): String = when (mode) {
+            ConnectedAgentRecord.MODE_REVOKED -> "Disconnected"
+            ConnectedAgentRecord.MODE_PAUSED -> "Paused"
+            ConnectedAgentRecord.MODE_READ_ONLY -> if (liveSse) "Active SSE (Read-Only)" else "Connected (Read-Only)"
+            else -> if (liveSse) "Active SSE" else "Connected"
+        }
     }
 }

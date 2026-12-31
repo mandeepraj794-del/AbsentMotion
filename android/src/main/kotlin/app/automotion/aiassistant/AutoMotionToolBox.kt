@@ -100,10 +100,10 @@ class AutoMotionToolBox(private val host: AiAssistantHost) {
         ),
         AiToolDefinition(
             name = "open_screen",
-            description = "Navigate to an app screen: home, settings, help, shortcuts, about, crash_logs, export, ai_settings, mcp, mcp_docs, admin, or studio.",
+            description = "Navigate to an app screen: home, settings, help, shortcuts, about, crash_logs, export, ai_settings, mcp, mcp_docs, account, admin, or studio.",
             risk = ToolRisk.READ_ONLY,
             parametersJson = schema(
-                mapOf("screen" to str("Screen name: home, settings, help, shortcuts, about, crash_logs, export, ai_settings, mcp, mcp_docs, admin, or studio.")),
+                mapOf("screen" to str("Screen name: home, settings, help, shortcuts, about, crash_logs, export, ai_settings, mcp, mcp_docs, account, admin, or studio.")),
                 listOf("screen"),
             ),
             execute = { args -> host.openScreen(args["screen"].orEmpty()) },

@@ -120,6 +120,7 @@ fun McpSettingsEntryCard(
 fun McpControlPanelDialog(
     controller: AiAssistantController,
     initialTab: Int = 0,
+    onOpenAccountSettings: () -> Unit = {},
     onClose: () -> Unit,
 ) {
     val context = controller.host.appContext
@@ -133,6 +134,7 @@ fun McpControlPanelDialog(
     var remoteBridgeEnabled by remember { mutableStateOf(configStore.remoteBridgeEnabled) }
     var portInput by remember { mutableStateOf(configStore.port.toString()) }
     var localToken by remember { mutableStateOf(configStore.getOrCreateLocalToken()) }
+    var customLocalTokenInput by remember { mutableStateOf("") }
     var showLocalToken by remember { mutableStateOf(false) }
     var showCloudToken by remember { mutableStateOf(false) }
     var clientTab by remember { mutableStateOf("antigravity") }
@@ -291,6 +293,7 @@ fun McpControlPanelDialog(
                     remoteBridgeEnabled = remoteBridgeEnabled,
                     portInput = portInput,
                     localToken = localToken,
+                    customLocalTokenInput = customLocalTokenInput,
                     cloudToken = cloudToken,
                     showLocalToken = showLocalToken,
                     showCloudToken = showCloudToken,
@@ -324,9 +327,23 @@ fun McpControlPanelDialog(
                     onToggleShowLocalTok = { showLocalToken = !showLocalToken },
                     onRotateLocalTok = {
                         localToken = configStore.rotateLocalToken()
+                        customLocalTokenInput = ""
                         Toast.makeText(context, "Local MCP token rotated.", Toast.LENGTH_SHORT).show()
                     },
+                    onCustomLocalTokenChange = { customLocalTokenInput = it },
+                    onApplyCustomLocalToken = {
+                        configStore.setCustomLocalToken(customLocalTokenInput)
+                            .onSuccess { saved ->
+                                localToken = saved
+                                customLocalTokenInput = ""
+                                Toast.makeText(context, "Custom Local Device Token applied.", Toast.LENGTH_SHORT).show()
+                            }
+                            .onFailure { err ->
+                                Toast.makeText(context, err.message ?: "Invalid token.", Toast.LENGTH_SHORT).show()
+                            }
+                    },
                     onToggleShowCloudTok = { showCloudToken = !showCloudToken },
+                    onOpenAccountSettings = onOpenAccountSettings,
                     onRunSelfTest = {
                         if (!localEnabled) {
                             localEnabled = true
@@ -480,6 +497,7 @@ private fun McpServerControlTab(
     remoteBridgeEnabled: Boolean,
     portInput: String,
     localToken: String,
+    customLocalTokenInput: String,
     cloudToken: String,
     showLocalToken: Boolean,
     showCloudToken: Boolean,
@@ -490,7 +508,10 @@ private fun McpServerControlTab(
     onApplyPort: () -> Unit,
     onToggleShowLocalTok: () -> Unit,
     onRotateLocalTok: () -> Unit,
+    onCustomLocalTokenChange: (String) -> Unit,
+    onApplyCustomLocalToken: () -> Unit,
     onToggleShowCloudTok: () -> Unit,
+    onOpenAccountSettings: () -> Unit,
     onRunSelfTest: () -> Unit,
 ) {
     Column(
@@ -531,6 +552,24 @@ private fun McpServerControlTab(
                 Box(Modifier.weight(1f)) { McpActionBtn(if (showLocalToken) "Hide" else "Reveal", primary = false, onClick = onToggleShowLocalTok) }
                 Box(Modifier.weight(1f)) { McpActionBtn("Rotate", primary = false, onClick = onRotateLocalTok) }
             }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.weight(1f)) {
+                    McpInput(
+                        value = customLocalTokenInput,
+                        hint = "Custom token (12-128 chars)",
+                        numeric = false,
+                        onChange = onCustomLocalTokenChange,
+                    )
+                }
+                Box(Modifier.width(124.dp)) {
+                    McpActionBtn("Save Custom", primary = false, onClick = onApplyCustomLocalToken)
+                }
+            }
+            McpActionBtn(
+                label = "Account Settings & Connected AI Agents (${McpRuntime.localAgents.size} local)",
+                primary = false,
+                onClick = onOpenAccountSettings,
+            )
         }
 
         McpSectionCard("CLOUD REMOTE MCP & PHONE RELAY BRIDGE") {

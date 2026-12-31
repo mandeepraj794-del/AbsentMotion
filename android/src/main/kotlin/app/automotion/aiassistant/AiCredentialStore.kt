@@ -121,7 +121,7 @@ class AiCredentialStore(context: Context) {
         const val PREFS_NAME = "am_ai_assistant_secrets"
         const val LEGACY_GEMINI_KEY = "gemini_api_key_enc"
         const val KEYSTORE_PROVIDER = "AndroidKeyStore"
-        const val KEY_ALIAS = "absentmotion_ai_assistant_aes"
+        const val KEY_ALIAS = "automotion_ai_assistant_aes"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
     }
 }

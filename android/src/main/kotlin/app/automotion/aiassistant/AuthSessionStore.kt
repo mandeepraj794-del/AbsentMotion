@@ -4,12 +4,20 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import org.json.JSONArray
 import org.json.JSONObject
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+
+data class SavedAccountCredential(
+    val email: String,
+    val password: String,
+    val label: String = "",
+    val savedAtMs: Long = 0L,
+)
 
 data class AuthUserSession(
     val uid: String,
@@ -24,6 +32,8 @@ data class AuthUserSession(
     val serverClaudeReady: Boolean,
     val role: String = "user",
     val emailVerified: Boolean = false,
+    val username: String = "",
+    val photoBase64: String = "",
 ) {
     val isServerVerifiedAdmin: Boolean
         get() = role == "admin" && authProvider == "admin_code"
@@ -91,6 +101,8 @@ class AuthSessionStore(context: Context) {
             serverClaudeReady = prefs.getBoolean(KEY_SRV_CLAUDE, false),
             role = seal.role,
             emailVerified = seal.verified,
+            username = prefs.getString(KEY_USERNAME, "").orEmpty(),
+            photoBase64 = prefs.getString(KEY_PHOTO_B64, "").orEmpty(),
         )
     }
 
@@ -125,13 +137,16 @@ class AuthSessionStore(context: Context) {
         serverClaudeReady: Boolean = prefs.getBoolean(KEY_SRV_CLAUDE, false),
         role: String = "user",
         emailVerified: Boolean = true,
+        username: String = prefs.getString(KEY_USERNAME, "").orEmpty(),
+        photoBase64: String? = null,
     ) {
         val cleanUid = uid.replace("\n", "")
         val cleanEmail = email.replace("\n", "")
         val cleanProvider = authProvider.replace("\n", "")
         val cleanRole = role.replace("\n", "").ifBlank { "user" }
+        val cleanUsername = username.replace("\n", "").trim().lowercase()
         val sealPayload = "$cleanUid\n$cleanEmail\n$cleanProvider\n$cleanRole\n$emailVerified"
-        prefs.edit()
+        val ed = prefs.edit()
             .putString(KEY_UID, cleanUid)
             .putString(KEY_EMAIL, cleanEmail)
             .putString(KEY_DISPLAY_NAME, displayName)
@@ -144,9 +159,13 @@ class AuthSessionStore(context: Context) {
             .putBoolean(KEY_SRV_CLAUDE, serverClaudeReady)
             .putString(KEY_ROLE, cleanRole)
             .putBoolean(KEY_EMAIL_VERIFIED, emailVerified)
+            .putString(KEY_USERNAME, cleanUsername)
             .putString(KEY_SEAL_ENC, encrypt(sealPayload))
             .remove(KEY_PENDING_ENC)
-            .apply()
+        if (photoBase64 != null) {
+            if (photoBase64.isBlank()) ed.remove(KEY_PHOTO_B64) else ed.putString(KEY_PHOTO_B64, photoBase64)
+        }
+        ed.apply()
     }
 
     fun savePendingVerification(pending: PendingEmailVerification) {
@@ -218,6 +237,33 @@ class AuthSessionStore(context: Context) {
         prefs.edit().clear().apply()
     }
 
+    fun clearSessionOnly() {
+        prefs.edit()
+            .remove(KEY_UID)
+            .remove(KEY_EMAIL)
+            .remove(KEY_DISPLAY_NAME)
+            .remove(KEY_AUTH_PROVIDER)
+            .remove(KEY_ID_ENC)
+            .remove(KEY_REFRESH_ENC)
+            .remove(KEY_EXPIRES_AT)
+            .remove(KEY_PROXY_ENC)
+            .remove(KEY_PROXY_PREFIX)
+            .remove(KEY_DAILY_USED)
+            .remove(KEY_DAILY_LIMIT)
+            .remove(KEY_SRV_GEMINI)
+            .remove(KEY_SRV_OPENAI)
+            .remove(KEY_SRV_CLAUDE)
+            .remove(KEY_ROLE)
+            .remove(KEY_EMAIL_VERIFIED)
+            .remove(KEY_USERNAME)
+            .remove(KEY_PHOTO_B64)
+            .remove(KEY_SEAL_ENC)
+            .remove(KEY_PENDING_ENC)
+            .remove(KEY_LAST_VERIFY_EMAIL)
+            .remove(KEY_LAST_VERIFY_MS)
+            .apply()
+    }
+
     fun clearSessionKeepPending() {
         prefs.edit()
             .remove(KEY_UID)
@@ -236,8 +282,81 @@ class AuthSessionStore(context: Context) {
             .remove(KEY_SRV_CLAUDE)
             .remove(KEY_ROLE)
             .remove(KEY_EMAIL_VERIFIED)
+            .remove(KEY_USERNAME)
+            .remove(KEY_PHOTO_B64)
             .remove(KEY_SEAL_ENC)
             .apply()
+    }
+
+    fun loadSavedCredentials(): List<SavedAccountCredential> {
+        val raw = decrypt(KEY_CRED_VAULT_ENC) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val em = o.optString("email", "").trim()
+                    val pw = o.optString("password", "")
+                    if (em.isNotBlank() && pw.isNotBlank()) {
+                        add(
+                            SavedAccountCredential(
+                                email = em,
+                                password = pw,
+                                label = o.optString("label", ""),
+                                savedAtMs = o.optLong("savedAtMs", 0L),
+                            ),
+                        )
+                    }
+                }
+            }.sortedByDescending { it.savedAtMs }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveVaultCredential(email: String, password: String, label: String = "") {
+        val cleanEmail = email.trim()
+        if (cleanEmail.isBlank() || password.isBlank()) return
+        val existing = loadSavedCredentials()
+            .filterNot { it.email.equals(cleanEmail, ignoreCase = true) }
+            .toMutableList()
+        existing.add(
+            0,
+            SavedAccountCredential(
+                email = cleanEmail,
+                password = password,
+                label = label.trim(),
+                savedAtMs = System.currentTimeMillis(),
+            ),
+        )
+        persistVault(existing.take(20))
+    }
+
+    fun deleteVaultCredential(email: String) {
+        val cleanEmail = email.trim()
+        if (cleanEmail.isBlank()) return
+        val filtered = loadSavedCredentials().filterNot { it.email.equals(cleanEmail, ignoreCase = true) }
+        persistVault(filtered)
+    }
+
+    fun clearVaultCredentials() {
+        prefs.edit().remove(KEY_CRED_VAULT_ENC).apply()
+    }
+
+    private fun persistVault(items: List<SavedAccountCredential>) {
+        if (items.isEmpty()) {
+            prefs.edit().remove(KEY_CRED_VAULT_ENC).apply()
+            return
+        }
+        val arr = JSONArray()
+        items.forEach { item ->
+            arr.put(
+                JSONObject()
+                    .put("email", item.email)
+                    .put("password", item.password)
+                    .put("label", item.label)
+                    .put("savedAtMs", item.savedAtMs),
+            )
+        }
+        prefs.edit().putString(KEY_CRED_VAULT_ENC, encrypt(arr.toString())).apply()
     }
 
     private fun encrypt(raw: String): String {
@@ -309,12 +428,15 @@ class AuthSessionStore(context: Context) {
         const val KEY_SRV_CLAUDE = "srv_claude_ready"
         const val KEY_ROLE = "verified_role"
         const val KEY_EMAIL_VERIFIED = "email_verified"
+        const val KEY_USERNAME = "username"
+        const val KEY_PHOTO_B64 = "photo_b64"
         const val KEY_SEAL_ENC = "profile_seal_enc"
         const val KEY_PENDING_ENC = "pending_verify_enc"
         const val KEY_LAST_VERIFY_EMAIL = "last_verify_email"
         const val KEY_LAST_VERIFY_MS = "last_verify_ms"
+        const val KEY_CRED_VAULT_ENC = "cred_vault_enc"
         const val KEYSTORE_PROVIDER = "AndroidKeyStore"
-        const val KEY_ALIAS = "absentmotion_auth_aes"
+        const val KEY_ALIAS = "automotion_auth_aes"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
     }
 }

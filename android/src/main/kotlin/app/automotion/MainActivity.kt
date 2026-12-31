@@ -189,6 +189,8 @@ class MainActivity : ComponentActivity() {
     private var openAdminPanel by mutableStateOf(false)
     private var openCustomizationStudio by mutableStateOf(false)
     private var openMcpCenter by mutableStateOf(false)
+    private var openAccountSettings by mutableStateOf(false)
+    private var accountSettingsInitialTab by mutableIntStateOf(0)
     private var displayScaleRevision by mutableIntStateOf(0)
     private var pendingAutoMotionUpdate by mutableStateOf<app.automotion.aiassistant.AutoMotionVersionInfo?>(null)
     private var pendingAuthHandoffCode by mutableStateOf<String?>(null)
@@ -230,6 +232,7 @@ class MainActivity : ComponentActivity() {
             editor = { editor },
             screenLabel = {
                 when {
+                    openAccountSettings -> "account"
                     openMcpCenter -> "mcp"
                     openAdminPanel -> "admin"
                     openCustomizationStudio -> "studio"
@@ -245,6 +248,17 @@ class MainActivity : ComponentActivity() {
             onCloseEditor = { closeEditor() },
             onOpenSheet = { target ->
                 when (target) {
+                    "account", "account_settings" -> {
+                        if (aiAssistant.session?.isServerVerifiedAdmin != true) {
+                            accountSettingsInitialTab = 0
+                            openAccountSettings = true
+                            true
+                        } else {
+                            accountSettingsInitialTab = 2
+                            openAccountSettings = true
+                            true
+                        }
+                    }
                     "mcp", "mcp_docs" -> {
                         openMcpCenter = true
                         true
@@ -356,6 +370,15 @@ class MainActivity : ComponentActivity() {
         app.automotion.ui.home.AutoMotionUiSlots.mcpControlRow = {
             app.automotion.mcp.McpSettingsEntryCard(aiAssistant) { openMcpCenter = true }
         }
+        app.automotion.ui.home.AutoMotionUiSlots.accountSettingsRow = {
+            app.automotion.aiassistant.AccountSettingsEntryCard(aiAssistant) {
+                accountSettingsInitialTab = 0
+                openAccountSettings = true
+            }
+        }
+        app.automotion.ui.home.AutoMotionUiSlots.userAvatarBitmap = aiAssistant.session?.photoBase64
+            ?.takeIf { it.isNotBlank() }
+            ?.let { app.automotion.adminstudio.BrandStudioStore.decodeBase64ImageBitmap(it) }
         app.automotion.ui.home.AutoMotionUiSlots.homeAdminBar = {
             app.automotion.aiassistant.HomeAdminModeBar(
                 controller = aiAssistant,
@@ -465,7 +488,10 @@ class MainActivity : ComponentActivity() {
                     authGateIsError = true
                 }
             }
-            LaunchedEffect(aiAssistant.isSignedIn, aiAssistant.session?.isServerVerifiedAdmin) {
+            LaunchedEffect(aiAssistant.isSignedIn, aiAssistant.session?.isServerVerifiedAdmin, aiAssistant.session?.photoBase64) {
+                val b64 = aiAssistant.session?.photoBase64.orEmpty()
+                app.automotion.ui.home.AutoMotionUiSlots.userAvatarBitmap =
+                    if (b64.isBlank()) null else app.automotion.adminstudio.BrandStudioStore.decodeBase64ImageBitmap(b64)
                 if (aiAssistant.isSignedIn) {
                     if (aiAssistant.session?.isServerVerifiedAdmin == true) {
                         openAdminPanel = true
@@ -482,6 +508,7 @@ class MainActivity : ComponentActivity() {
                     openAdminPanel = false
                     openCustomizationStudio = false
                     openMcpCenter = false
+                    openAccountSettings = false
                     app.automotion.mcp.McpServiceHost.refreshToolsMetadata(applicationContext)
                 }
             }
@@ -668,7 +695,23 @@ class MainActivity : ComponentActivity() {
                 if (openMcpCenter) {
                     app.automotion.mcp.McpControlPanelDialog(
                         controller = aiAssistant,
+                        onOpenAccountSettings = {
+                            openMcpCenter = false
+                            accountSettingsInitialTab = 2
+                            openAccountSettings = true
+                        },
                         onClose = { openMcpCenter = false },
+                    )
+                }
+                if (openAccountSettings) {
+                    app.automotion.aiassistant.AccountSettingsDialog(
+                        controller = aiAssistant,
+                        initialTab = accountSettingsInitialTab,
+                        onOpenMcpControl = {
+                            openAccountSettings = false
+                            openMcpCenter = true
+                        },
+                        onClose = { openAccountSettings = false },
                     )
                 }
                 app.automotion.aiassistant.AiAssistantOverlayHost(aiAssistant)
@@ -1358,7 +1401,9 @@ class MainActivity : ComponentActivity() {
         app.automotion.ui.home.AutoMotionUiSlots.adminControlRow = null
         app.automotion.ui.home.AutoMotionUiSlots.adminStudioRow = null
         app.automotion.ui.home.AutoMotionUiSlots.mcpControlRow = null
+        app.automotion.ui.home.AutoMotionUiSlots.accountSettingsRow = null
         app.automotion.ui.home.AutoMotionUiSlots.homeAdminBar = null
+        app.automotion.ui.home.AutoMotionUiSlots.userAvatarBitmap = null
     }
 
     private fun watchMemory() {

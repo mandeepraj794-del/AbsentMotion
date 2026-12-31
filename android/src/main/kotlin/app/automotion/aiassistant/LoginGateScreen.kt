@@ -6,6 +6,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -87,6 +88,8 @@ fun LoginGateScreen(
     var statusIsError by remember { mutableStateOf(false) }
     var pendingVerification by remember { mutableStateOf(authClient.savedPendingVerification()) }
     var resendCooldownSec by remember { mutableIntStateOf(0) }
+    val savedCredentials = remember(pendingVerification, tab) { authClient.loadSavedCredentials() }
+    var saveToVault by remember { mutableStateOf(true) }
     val busyNow = loading || externalBusy
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -111,6 +114,9 @@ fun LoginGateScreen(
                 val res = authClient.completeVerifiedSignIn(pending, silent = false)
                 loading = false
                 res.onSuccess { session ->
+                    if (saveToVault && session.authProvider == "password" && passwordText.isNotBlank()) {
+                        authClient.saveVaultCredential(session.email.ifBlank { emailText.trim() }, passwordText, session.displayName)
+                    }
                     pendingVerification = null
                     onClearExternalNotice()
                     onAuthenticated(session)
@@ -151,6 +157,9 @@ fun LoginGateScreen(
                         val res = authClient.completeVerifiedSignIn(pending, silent = true)
                         loading = false
                         res.onSuccess { session ->
+                            if (saveToVault && session.authProvider == "password" && passwordText.isNotBlank()) {
+                                authClient.saveVaultCredential(session.email.ifBlank { emailText.trim() }, passwordText, session.displayName)
+                            }
                             pendingVerification = null
                             onClearExternalNotice()
                             onAuthenticated(session)
@@ -385,6 +394,68 @@ fun LoginGateScreen(
                         }
                     }
 
+                    if (tab == 0 && savedCredentials.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                "Saved Passwords (Keystore Vault)",
+                                color = Am.HomeDim,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                savedCredentials.forEach { cred ->
+                                    val selected = emailText.trim().equals(cred.email, ignoreCase = true)
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (selected) Am.HomeAccent.copy(alpha = 0.16f) else Am.HomeBg)
+                                            .border(
+                                                1.dp,
+                                                if (selected) Am.HomeAccent else Am.HomeLine.copy(alpha = 0.6f),
+                                                RoundedCornerShape(10.dp),
+                                            )
+                                            .clickable(enabled = !loading) {
+                                                emailText = cred.email
+                                                passwordText = cred.password
+                                                statusText = "Filled saved credentials for ${cred.email}"
+                                                statusIsError = false
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(18.dp)
+                                                .clip(CircleShape)
+                                                .background(Am.HomeAccent.copy(alpha = 0.22f)),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                cred.email.firstOrNull()?.uppercaseChar()?.toString() ?: "A",
+                                                color = Am.HomeAccent,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
+                                        Text(
+                                            cred.email,
+                                            color = Am.HomeInk,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     if (tab == 1) {
                         LoginInput(
                             value = nameText,
@@ -407,8 +478,39 @@ fun LoginGateScreen(
                         onTrailingClick = { showPassword = !showPassword },
                         onChange = { passwordText = it },
                     )
-                    if (tab == 0) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(enabled = !loading) { saveToVault = !saveToVault }
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(if (saveToVault) Am.HomeAccent else Color.Transparent)
+                                    .border(1.dp, if (saveToVault) Am.HomeAccent else Am.HomeDim, RoundedCornerShape(4.dp)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (saveToVault) {
+                                    Text("✓", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            Text(
+                                "Save password",
+                                color = Am.HomeDim,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                        if (tab == 0) {
                             Text(
                                 "Forgot password?",
                                 color = Am.HomeAccent,
@@ -452,7 +554,16 @@ fun LoginGateScreen(
                                     loading = false
                                     res.onSuccess { outcome ->
                                         when (outcome) {
-                                            is AuthActionOutcome.Authenticated -> onAuthenticated(outcome.session)
+                                            is AuthActionOutcome.Authenticated -> {
+                                                if (saveToVault && outcome.session.authProvider == "password" && passwordText.isNotBlank()) {
+                                                    authClient.saveVaultCredential(
+                                                        outcome.session.email.ifBlank { emailText.trim() },
+                                                        passwordText,
+                                                        outcome.session.displayName,
+                                                    )
+                                                }
+                                                onAuthenticated(outcome.session)
+                                            }
                                             is AuthActionOutcome.VerificationRequired -> {
                                                 pendingVerification = outcome.pending
                                                 statusText = outcome.notice

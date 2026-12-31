@@ -45,12 +45,18 @@ object McpServiceHost {
     @Volatile
     private var fallbackServer: LocalMcpHttpServer? = null
 
+    @Volatile
+    internal var serviceServer: LocalMcpHttpServer? = null
+
+    private fun currentServer(): LocalMcpHttpServer? = serviceServer ?: fallbackServer
+
     fun attach(context: Context, ctrl: AiAssistantController) {
         val appCtx = context.applicationContext
         controller = ctrl
         val cfg = McpConfigStore(appCtx)
         val eng = AutoMotionMcpEngine(ctrl, cfg)
         engine = eng
+        McpRuntime.localAgents = cfg.loadPersistedLocalAgents()
         McpRuntime.snapshot = McpRuntime.snapshot.copy(
             boundPort = cfg.port,
             boundHost = cfg.bindHost(),
@@ -136,6 +142,53 @@ object McpServiceHost {
             bridgeStatus = "Off",
             activeSseClients = 0,
         )
+    }
+
+    fun setLocalAgentMode(context: Context, agentId: String, mode: String) {
+        val srv = currentServer()
+        if (srv != null) {
+            srv.setAgentMode(agentId, mode)
+            return
+        }
+        val cfg = McpConfigStore(context.applicationContext)
+        cfg.setLocalAgentMode(agentId, mode)
+        val updated = cfg.loadPersistedLocalAgents().map { a ->
+            if (a.agentId == agentId) a.copy(accessMode = mode, status = McpConfigStore.statusForMode(mode, false)) else a
+        }
+        cfg.savePersistedLocalAgents(updated)
+        McpRuntime.localAgents = updated
+    }
+
+    fun disconnectLocalAgent(context: Context, agentId: String) {
+        setLocalAgentMode(context, agentId, ConnectedAgentRecord.MODE_REVOKED)
+    }
+
+    fun disconnectAllLocalAgents(context: Context) {
+        val srv = currentServer()
+        if (srv != null) {
+            srv.disconnectAllAgents()
+            return
+        }
+        val cfg = McpConfigStore(context.applicationContext)
+        val updated = cfg.loadPersistedLocalAgents().map { a ->
+            cfg.setLocalAgentMode(a.agentId, ConnectedAgentRecord.MODE_REVOKED)
+            a.copy(accessMode = ConnectedAgentRecord.MODE_REVOKED, status = "Disconnected", liveSse = false)
+        }
+        cfg.savePersistedLocalAgents(updated)
+        McpRuntime.localAgents = updated
+    }
+
+    fun removeLocalAgent(context: Context, agentId: String) {
+        val srv = currentServer()
+        if (srv != null) {
+            srv.removeAgent(agentId)
+            return
+        }
+        val cfg = McpConfigStore(context.applicationContext)
+        cfg.clearLocalAgentPolicy(agentId)
+        val updated = cfg.loadPersistedLocalAgents().filterNot { it.agentId == agentId }
+        cfg.savePersistedLocalAgents(updated)
+        McpRuntime.localAgents = updated
     }
 
     fun detach(activity: Activity) {
@@ -258,10 +311,12 @@ class McpForegroundService : Service() {
                 McpRuntime.snapshot.boundPort != desiredPort
             if (needsRestart) {
                 current?.stop()
+                McpServiceHost.serviceServer = null
                 val created = LocalMcpHttpServer(cfg, eng) { refreshNotification() }
                 runCatching {
                     created.start(desiredHost, desiredPort)
                     localServer = created
+                    McpServiceHost.serviceServer = created
                 }.onFailure { err ->
                     McpRuntime.snapshot = McpRuntime.snapshot.copy(
                         localRunning = false,
@@ -272,6 +327,7 @@ class McpForegroundService : Service() {
         } else {
             localServer?.stop()
             localServer = null
+            McpServiceHost.serviceServer = null
         }
 
         if (cfg.remoteBridgeEnabled) {
@@ -363,6 +419,7 @@ class McpForegroundService : Service() {
         bridgeJob = null
         localServer?.stop()
         localServer = null
+        McpServiceHost.serviceServer = null
         McpRuntime.snapshot = McpRuntime.snapshot.copy(
             localRunning = false,
             bridgeOnline = false,

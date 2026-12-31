@@ -187,7 +187,7 @@ open class RunService internal constructor(private val run: BackgroundRun, priva
         val held = lock?.isHeld == true
         if (!force && held && now - lockAt < WakeRenewMs) return
         val wake = lock ?: runCatching {
-            getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "absentmotion:export").apply { setReferenceCounted(false) }
+            getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "automotion:export").apply { setReferenceCounted(false) }
         }.onFailure { android.util.Log.w("AMExport", "could not create export wake lock", it) }.getOrNull() ?: return
         lock = wake
         runCatching {

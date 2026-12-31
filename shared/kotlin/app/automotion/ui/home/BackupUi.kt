@@ -181,7 +181,7 @@ internal fun webDavBackup(context: Context, folder: String, user: String, passwo
     val needed = Backup.files(context.filesDir, includeMedia = true, ai).sumOf { it.second.length() }
     if (needed + (50L shl 20) > context.cacheDir.usableSpace) return listOf(txt(R.string.backup_no_space, formatBytes(needed)))
     val name = "AutoMotion-backup-${stamp()}.${Backup.EXTENSION}"
-    val temp = File.createTempFile("absentmotion-backup-", ".zip", context.cacheDir)
+    val temp = File.createTempFile("automotion-backup-", ".zip", context.cacheDir)
     try {
         temp.outputStream().use { output ->
             Backup.write(context.filesDir, output, includeMedia = true, ai) { done, total -> current.report(done.toFloat() / total) }

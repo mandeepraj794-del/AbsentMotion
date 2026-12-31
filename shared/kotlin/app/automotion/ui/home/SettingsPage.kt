@@ -278,10 +278,12 @@ object AutoMotionUiSlots {
     var adminControlRow: (@Composable () -> Unit)? = null
     var adminStudioRow: (@Composable () -> Unit)? = null
     var mcpControlRow: (@Composable () -> Unit)? = null
+    var accountSettingsRow: (@Composable () -> Unit)? = null
     var homeAdminBar: (@Composable () -> Unit)? = null
     var physicalSmallestWidthDp: () -> Int = { 400 }
     var liveBrand by mutableStateOf(LiveBrandState())
     var customLogoBitmap by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
+    var userAvatarBitmap by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
 }
 
 @Composable
@@ -301,6 +303,7 @@ private fun Main(
             AutoMotionUiSlots.adminControlRow?.let { admin -> Appear(1) { admin() } }
             AutoMotionUiSlots.adminStudioRow?.let { studio -> Appear(1) { studio() } }
             AutoMotionUiSlots.mcpControlRow?.let { mcp -> Appear(1) { mcp() } }
+            AutoMotionUiSlots.accountSettingsRow?.let { acc -> Appear(1) { acc() } }
             Appear(1) { WideTile(SettingsSection.Customization, swatches = true) { onOpen(SettingsSection.Customization) } }
             ApiSettingsSlot.row?.let { slot -> Appear(2) { slot(onOpenApi) } }
             Appear(2) {

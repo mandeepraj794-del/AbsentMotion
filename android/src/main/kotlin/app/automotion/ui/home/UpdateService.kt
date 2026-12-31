@@ -76,7 +76,7 @@ internal class UpdateService : Service() {
         watching?.cancel()
         downloadId = id
         val wake = lock ?: runCatching {
-            getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "absentmotion:update").apply { setReferenceCounted(false) }
+            getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "automotion:update").apply { setReferenceCounted(false) }
         }.getOrNull()
         lock = wake
         runCatching { wake?.acquire(WakeMs) }

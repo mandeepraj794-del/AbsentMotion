@@ -224,6 +224,70 @@ class AiAssistantController(val host: AiAssistantHost) {
         }
     }
 
+    suspend fun refreshAccountProfile(): Result<AuthUserSession> {
+        val res = authClient.fetchAccountProfile()
+        res.onSuccess { updated ->
+            session = updated
+            keyRevision++
+        }
+        return res
+    }
+
+    suspend fun updateAccountProfile(
+        displayName: String? = null,
+        username: String? = null,
+        photoBase64: String? = null,
+    ): Result<AuthUserSession> {
+        syncingAccount = true
+        val res = authClient.updateAccountProfile(displayName, username, photoBase64)
+        syncingAccount = false
+        res.onSuccess { updated ->
+            session = updated
+            keyRevision++
+            accountStatus = "Account profile saved"
+        }.onFailure { err ->
+            accountStatus = err.message ?: "Profile update failed."
+        }
+        return res
+    }
+
+    suspend fun changeAccountPassword(
+        currentPassword: String,
+        newPassword: String,
+        saveToVault: Boolean = true,
+    ): Result<String> {
+        val res = authClient.changeAccountPassword(currentPassword, newPassword, saveToVault)
+        res.onSuccess { keyRevision++ }
+        return res
+    }
+
+    fun savedVaultCredentials(): List<SavedAccountCredential> = authClient.loadSavedCredentials()
+
+    fun saveVaultCredential(email: String, password: String, label: String = "") {
+        authClient.saveVaultCredential(email, password, label)
+        keyRevision++
+    }
+
+    fun deleteVaultCredential(email: String) {
+        authClient.deleteVaultCredential(email)
+        keyRevision++
+    }
+
+    fun clearVaultCredentials() {
+        authClient.clearVaultCredentials()
+        keyRevision++
+    }
+
+    suspend fun listCloudAgents(): Result<Pair<Boolean, List<CloudConnectedAgent>>> =
+        authClient.listConnectedCloudAgents()
+
+    suspend fun manageCloudAgent(
+        action: String,
+        agentId: String = "",
+        accessMode: String = "",
+    ): Result<List<CloudConnectedAgent>> =
+        authClient.manageConnectedCloudAgent(action, agentId, accessMode)
+
     suspend fun signOut() {
         voice.stop()
         panelOpen = false
