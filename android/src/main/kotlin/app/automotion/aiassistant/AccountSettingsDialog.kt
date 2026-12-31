@@ -696,6 +696,7 @@ private fun PasswordManagerTab(
                 }
                 Text(note, color = Am.HomeDim, fontSize = 12.sp, lineHeight = 17.sp)
                 if (session?.isServerVerifiedAdmin != true && !session?.email.isNullOrBlank()) {
+                    val targetEmail = session.email
                     AccountActionBtn(
                         label = "Send Email Password Link",
                         primary = false,
@@ -703,7 +704,7 @@ private fun PasswordManagerTab(
                         onClick = {
                             savingPw = true
                             scope.launch {
-                                val res = controller.authClient.sendPasswordReset(session?.email.orEmpty())
+                                val res = controller.authClient.sendPasswordReset(targetEmail)
                                 savingPw = false
                                 res.onSuccess { msg -> onBanner(msg, false) }
                                     .onFailure { err -> onBanner(err.message ?: "Could not send link.", true) }
