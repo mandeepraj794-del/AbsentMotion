@@ -590,6 +590,12 @@ class FirebaseAuthClient(
         }
         return withContext(Dispatchers.IO) {
             runCatching {
+                runCatching {
+                    postJson(
+                        "${FirebaseAuthConfig.PROXY_BASE_URL.trimEnd('/')}/auth/action/clear-account-flow",
+                        JSONObject().put("email", cleanEmail).toString(),
+                    )
+                }
                 val body = JSONObject()
                     .put("requestType", "PASSWORD_RESET")
                     .put("email", cleanEmail)
@@ -603,6 +609,155 @@ class FirebaseAuthClient(
                 throw normalizeFailure(err)
             }
         }
+    }
+
+    suspend fun verifyCurrentPassword(currentPassword: String): Result<Unit> {
+        val cur = sessionStore.currentSession()
+            ?: return Result.failure(IllegalStateException("Please log in first."))
+        if (cur.isServerVerifiedAdmin) {
+            return Result.failure(IllegalStateException("Account Settings password flow is for regular users only."))
+        }
+        if (currentPassword.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Enter your current password."))
+        }
+        if (!GeminiErrorMapper.isNetworkConnected(context)) {
+            return Result.failure(IllegalStateException("No internet connection."))
+        }
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val raw = postJson(
+                    "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FirebaseAuthConfig.FIREBASE_WEB_API_KEY}",
+                    JSONObject()
+                        .put("email", cur.email)
+                        .put("password", currentPassword)
+                        .put("returnSecureToken", true)
+                        .toString(),
+                )
+                val obj = JSONObject(raw)
+                val freshId = obj.optString("idToken", "")
+                val freshRefresh = obj.optString("refreshToken", "")
+                val exp = obj.optString("expiresIn", "3600").toLongOrNull() ?: 3600L
+                if (freshId.isNotBlank()) {
+                    sessionStore.saveTokens(
+                        idToken = freshId,
+                        refreshToken = freshRefresh.ifBlank { sessionStore.refreshToken().orEmpty() },
+                        expiresAtEpochMs = System.currentTimeMillis() + exp * 1000L,
+                    )
+                }
+                Unit
+            }.recoverCatching { err ->
+                val rawMsg = err.message.orEmpty()
+                if (rawMsg.contains("INVALID_LOGIN_CREDENTIALS", true) || rawMsg.contains("INVALID_PASSWORD", true)) {
+                    throw IllegalArgumentException("Current password is incorrect.")
+                }
+                throw normalizeFailure(err)
+            }
+        }
+    }
+
+    suspend fun sendAccountSettingsResetLink(): Result<String> {
+        val cur = sessionStore.currentSession()
+            ?: return Result.failure(IllegalStateException("Please log in first."))
+        if (cur.isServerVerifiedAdmin) {
+            return Result.failure(IllegalStateException("Account Settings password flow is for regular users only."))
+        }
+        if (!GeminiErrorMapper.isNetworkConnected(context)) {
+            return Result.failure(IllegalStateException("No internet connection."))
+        }
+        val idToken = getValidIdToken()
+            ?: return Result.failure(IllegalStateException("Session expired. Please log in again."))
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val obj = postAuthedBackend("/v1/account/password-reset-request", JSONObject(), idToken)
+                obj.optString("message").ifBlank {
+                    "Reset email sent to ${cur.email}. Tap the Reset Password link in email to return straight to Step 2."
+                }
+            }.recoverCatching { err ->
+                throw normalizeFailure(err)
+            }
+        }
+    }
+
+    suspend fun completeAccountSettingsOobReset(oobCode: String, newPassword: String): Result<String> {
+        val cur = sessionStore.currentSession()
+            ?: return Result.failure(IllegalStateException("Please log in first."))
+        if (cur.isServerVerifiedAdmin) {
+            return Result.failure(IllegalStateException("Account Settings password flow is for regular users only."))
+        }
+        if (!GeminiErrorMapper.isNetworkConnected(context)) {
+            return Result.failure(IllegalStateException("No internet connection."))
+        }
+        val idToken = getValidIdToken()
+            ?: return Result.failure(IllegalStateException("Session expired. Please log in again."))
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val obj = postAuthedBackend(
+                    "/v1/account/password-reset-complete",
+                    JSONObject()
+                        .put("oobCode", oobCode)
+                        .put("newPassword", newPassword),
+                    idToken,
+                )
+                val freshId = obj.optString("idToken", "")
+                val freshRefresh = obj.optString("refreshToken", "")
+                val exp = obj.optString("expiresIn", "3600").toLongOrNull() ?: 3600L
+                if (freshId.isNotBlank()) {
+                    sessionStore.saveTokens(
+                        idToken = freshId,
+                        refreshToken = freshRefresh.ifBlank { sessionStore.refreshToken().orEmpty() },
+                        expiresAtEpochMs = System.currentTimeMillis() + exp * 1000L,
+                    )
+                    sessionStore.saveProfile(
+                        uid = cur.uid,
+                        email = cur.email,
+                        displayName = cur.displayName,
+                        authProvider = "password",
+                        role = cur.role,
+                        emailVerified = cur.emailVerified,
+                        username = cur.username,
+                    )
+                }
+                val cleanEmail = cur.email.trim()
+                if (cleanEmail.isNotBlank()) {
+                    sessionStore.saveVaultCredential(cleanEmail, newPassword, cur.displayName)
+                }
+                obj.optString("message").ifBlank { "Password updated successfully!" }
+            }.recoverCatching { err ->
+                throw normalizeFailure(err)
+            }
+        }
+    }
+
+    private fun postAuthedBackend(path: String, body: JSONObject, bearerToken: String): JSONObject {
+        val bases = listOf(FirebaseAuthConfig.PROXY_BASE_URL, FirebaseAuthConfig.PROXY_ALIAS_URL)
+        var lastError: Throwable? = null
+        for (base in bases) {
+            val endpoint = "${base.trimEnd('/')}$path"
+            val attempt = runCatching {
+                val conn = (java.net.URL(endpoint).openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = AiModelsConfig.CONNECT_TIMEOUT_MS
+                    readTimeout = AiModelsConfig.READ_TIMEOUT_MS
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Authorization", "Bearer $bearerToken")
+                }
+                conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                val code = conn.responseCode
+                val raw = (if (code in 200..299) conn.inputStream else (conn.errorStream ?: conn.inputStream))
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val parsed = runCatching { JSONObject(raw) }.getOrNull() ?: JSONObject()
+                if (code !in 200..299) {
+                    val msg = parsed.optString("message").ifBlank { parsed.optString("error").ifBlank { "HTTP $code" } }
+                    throw IllegalStateException(msg)
+                }
+                parsed
+            }
+            if (attempt.isSuccess) return attempt.getOrThrow()
+            lastError = attempt.exceptionOrNull()
+        }
+        throw lastError ?: IllegalStateException("Request failed.")
     }
 
     suspend fun fetchAdminOverview(): Result<AdminOverviewPayload> {

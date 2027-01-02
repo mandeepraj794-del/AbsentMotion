@@ -29,9 +29,43 @@ class AiCredentialStore(context: Context) {
     fun activeSlots(provider: AiProviderKind): List<Int> =
         (0 until AiModelsConfig.MAX_KEY_SLOTS).filter { hasKeySlot(provider, it) }
 
+    fun enabledSlots(provider: AiProviderKind): List<Int> =
+        activeSlots(provider).filter { isSlotEnabled(provider, it) }
+
+    fun hasEnabledKey(provider: AiProviderKind): Boolean =
+        enabledSlots(provider).isNotEmpty()
+
+    fun isSlotEnabled(provider: AiProviderKind, slot: Int): Boolean {
+        val safeSlot = slot.coerceIn(0, AiModelsConfig.MAX_KEY_SLOTS - 1)
+        return prefs.getBoolean(enabledKey(provider, safeSlot), true)
+    }
+
+    fun setSlotEnabled(provider: AiProviderKind, slot: Int, enabled: Boolean) {
+        val safeSlot = slot.coerceIn(0, AiModelsConfig.MAX_KEY_SLOTS - 1)
+        prefs.edit().putBoolean(enabledKey(provider, safeSlot), enabled).apply()
+    }
+
+    fun slotLabel(provider: AiProviderKind, slot: Int): String {
+        val safeSlot = slot.coerceIn(0, AiModelsConfig.MAX_KEY_SLOTS - 1)
+        return prefs.getString(labelKey(provider, safeSlot), null)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: "${provider.label} Key ${safeSlot + 1}"
+    }
+
+    fun setSlotLabel(provider: AiProviderKind, slot: Int, label: String) {
+        val safeSlot = slot.coerceIn(0, AiModelsConfig.MAX_KEY_SLOTS - 1)
+        val clean = label.trim().take(36)
+        if (clean.isEmpty()) {
+            prefs.edit().remove(labelKey(provider, safeSlot)).apply()
+        } else {
+            prefs.edit().putString(labelKey(provider, safeSlot), clean).apply()
+        }
+    }
+
     fun readKey(provider: AiProviderKind = AiProviderKind.GEMINI, slot: Int = -1): CharArray? {
         if (slot >= 0) return decryptKey(slotKey(provider, slot))
-        for (i in 0 until AiModelsConfig.MAX_KEY_SLOTS) {
+        for (i in enabledSlots(provider)) {
             val found = decryptKey(slotKey(provider, i))
             if (found != null && found.isNotEmpty()) return found
         }
@@ -51,6 +85,7 @@ class AiCredentialStore(context: Context) {
             prefs.edit()
                 .putString(slotKey(provider, safeSlot), "$iv:$encrypted")
                 .putString(suffixKey(provider, safeSlot), suffix)
+                .putBoolean(enabledKey(provider, safeSlot), true)
                 .apply()
         } finally {
             plain.fill(0)
@@ -60,10 +95,18 @@ class AiCredentialStore(context: Context) {
     fun clearKey(provider: AiProviderKind = AiProviderKind.GEMINI, slot: Int = -1) {
         val editor = prefs.edit()
         if (slot >= 0) {
-            editor.remove(slotKey(provider, slot)).remove(suffixKey(provider, slot))
+            editor
+                .remove(slotKey(provider, slot))
+                .remove(suffixKey(provider, slot))
+                .remove(enabledKey(provider, slot))
+                .remove(labelKey(provider, slot))
         } else {
             for (i in 0 until AiModelsConfig.MAX_KEY_SLOTS) {
-                editor.remove(slotKey(provider, i)).remove(suffixKey(provider, i))
+                editor
+                    .remove(slotKey(provider, i))
+                    .remove(suffixKey(provider, i))
+                    .remove(enabledKey(provider, i))
+                    .remove(labelKey(provider, i))
             }
         }
         editor.apply()
@@ -99,6 +142,12 @@ class AiCredentialStore(context: Context) {
 
     private fun suffixKey(provider: AiProviderKind, slot: Int): String =
         "sfx_${provider.id}_slot_$slot"
+
+    private fun enabledKey(provider: AiProviderKind, slot: Int): String =
+        "en_${provider.id}_slot_$slot"
+
+    private fun labelKey(provider: AiProviderKind, slot: Int): String =
+        "lbl_${provider.id}_slot_$slot"
 
     private fun getOrCreateSecretKey(): SecretKey {
         val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }

@@ -300,10 +300,10 @@ private fun Main(
         Header(stringResource(R.string.settings), scroll, onClose)
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Appear(0) { AppCard(settings, onWhatsNew) }
+            AutoMotionUiSlots.accountSettingsRow?.let { acc -> Appear(1) { acc() } }
             AutoMotionUiSlots.adminControlRow?.let { admin -> Appear(1) { admin() } }
             AutoMotionUiSlots.adminStudioRow?.let { studio -> Appear(1) { studio() } }
             AutoMotionUiSlots.mcpControlRow?.let { mcp -> Appear(1) { mcp() } }
-            AutoMotionUiSlots.accountSettingsRow?.let { acc -> Appear(1) { acc() } }
             Appear(1) { WideTile(SettingsSection.Customization, swatches = true) { onOpen(SettingsSection.Customization) } }
             ApiSettingsSlot.row?.let { slot -> Appear(2) { slot(onOpenApi) } }
             Appear(2) {

@@ -312,7 +312,7 @@ class AiAssistantController(val host: AiAssistantHost) {
 
     fun isUsingAutoDefault(provider: AiProviderKind): Boolean =
         provider != AiProviderKind.CUSTOM &&
-            host.credentials.activeSlots(provider).isEmpty() &&
+            host.credentials.enabledSlots(provider).isEmpty() &&
             useAccountDefault &&
             !effectiveProxyToken().isNullOrBlank()
 
@@ -323,11 +323,78 @@ class AiAssistantController(val host: AiAssistantHost) {
 
     fun hasAnyKeyForActive(): Boolean =
         selectedProvider == AiProviderKind.CUSTOM ||
-            host.credentials.hasKey(selectedProvider) ||
+            host.credentials.hasEnabledKey(selectedProvider) ||
             isUsingAutoDefault(selectedProvider)
 
     fun savedCount(provider: AiProviderKind): Int =
-        host.credentials.activeSlots(provider).size
+        host.credentials.enabledSlots(provider).size
+
+    fun apiKeySlotLabel(provider: AiProviderKind, slot: Int): String =
+        host.credentials.slotLabel(provider, slot)
+
+    fun isApiKeySlotEnabled(provider: AiProviderKind, slot: Int): Boolean =
+        host.credentials.isSlotEnabled(provider, slot)
+
+    fun setApiKeySlotEnabled(provider: AiProviderKind, slot: Int, enabled: Boolean) {
+        host.credentials.setSlotEnabled(provider, slot, enabled)
+        keyRevision++
+    }
+
+    fun renameApiKeySlot(provider: AiProviderKind, slot: Int, label: String) {
+        host.credentials.setSlotLabel(provider, slot, label)
+        keyRevision++
+    }
+
+    fun deleteApiKeySlot(provider: AiProviderKind, slot: Int) {
+        host.credentials.clearKey(provider, slot)
+        keyRevision++
+    }
+
+    suspend fun verifyCurrentPassword(currentPassword: String): Result<Unit> =
+        authClient.verifyCurrentPassword(currentPassword)
+
+    suspend fun sendAccountSettingsResetLink(): Result<String> =
+        authClient.sendAccountSettingsResetLink()
+
+    suspend fun completeAccountSettingsOobReset(oobCode: String, newPassword: String): Result<String> {
+        val res = authClient.completeAccountSettingsOobReset(oobCode, newPassword)
+        res.onSuccess { keyRevision++ }
+        return res
+    }
+
+    suspend fun testAndSaveProviderKeySlot(
+        provider: AiProviderKind,
+        slot: Int,
+        typedKey: String,
+        customLabel: String? = null,
+    ): Result<String> {
+        val trimmed = typedKey.trim()
+        if (provider != AiProviderKind.CUSTOM && trimmed.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Enter an API key first."))
+        }
+        if (!GeminiErrorMapper.isNetworkConnected(host.appContext)) {
+            return Result.failure(IllegalStateException("No internet connection."))
+        }
+        val client = AiProviderClient(provider, trimmed, customEndpoint)
+        val fallback = candidateModels(provider).firstOrNull().orEmpty()
+        val res = withContext(Dispatchers.IO) { client.fastTestKey(fallback) }
+        return res.map { fast ->
+            val chars = trimmed.toCharArray()
+            try {
+                host.credentials.saveKey(chars, provider, slot)
+            } finally {
+                chars.fill('\u0000')
+            }
+            if (!customLabel.isNullOrBlank()) {
+                host.credentials.setSlotLabel(provider, slot, customLabel)
+            }
+            if (fast.allModels.isNotEmpty()) {
+                host.prefs.setFetchedModels(provider, fast.allModels)
+            }
+            keyRevision++
+            "${host.credentials.slotLabel(provider, slot)} verified (${fast.latencyMs} ms)"
+        }
+    }
 
     fun selectProvider(provider: AiProviderKind) {
         selectedProvider = provider
@@ -462,7 +529,7 @@ class AiAssistantController(val host: AiAssistantHost) {
 
     suspend fun detectBestFreeModel(): Boolean {
         val provider = selectedProvider
-        val slots = host.credentials.activeSlots(provider)
+        val slots = host.credentials.enabledSlots(provider)
         val personalKeys = slots.mapNotNull { slot ->
             val chars = host.credentials.readKey(provider, slot) ?: return@mapNotNull null
             val str = chars.concatToString()
@@ -564,7 +631,7 @@ class AiAssistantController(val host: AiAssistantHost) {
         if (prompt.isEmpty() || busy) return
 
         val provider = selectedProvider
-        val keySlots = host.credentials.activeSlots(provider)
+        val keySlots = host.credentials.enabledSlots(provider)
         val personalKeys = keySlots.mapNotNull { slot ->
             val chars = host.credentials.readKey(provider, slot) ?: return@mapNotNull null
             val str = String(chars)

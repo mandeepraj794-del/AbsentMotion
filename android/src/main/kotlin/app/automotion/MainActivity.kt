@@ -191,6 +191,8 @@ class MainActivity : ComponentActivity() {
     private var openMcpCenter by mutableStateOf(false)
     private var openAccountSettings by mutableStateOf(false)
     private var accountSettingsInitialTab by mutableIntStateOf(0)
+    private var pendingAccountPwOobCode by mutableStateOf("")
+    private var pendingAccountPwEmail by mutableStateOf("")
     private var displayScaleRevision by mutableIntStateOf(0)
     private var pendingAutoMotionUpdate by mutableStateOf<app.automotion.aiassistant.AutoMotionVersionInfo?>(null)
     private var pendingAuthHandoffCode by mutableStateOf<String?>(null)
@@ -249,12 +251,12 @@ class MainActivity : ComponentActivity() {
             onOpenSheet = { target ->
                 when (target) {
                     "account", "account_settings" -> {
-                        if (aiAssistant.session?.isServerVerifiedAdmin != true) {
-                            accountSettingsInitialTab = 0
-                            openAccountSettings = true
-                            true
+                        if (!aiAssistant.isSignedIn || aiAssistant.session?.isServerVerifiedAdmin == true) {
+                            false
                         } else {
-                            accountSettingsInitialTab = 2
+                            pendingAccountPwOobCode = ""
+                            pendingAccountPwEmail = ""
+                            accountSettingsInitialTab = if (target == "account_settings") 3 else 0
                             openAccountSettings = true
                             true
                         }
@@ -372,6 +374,8 @@ class MainActivity : ComponentActivity() {
         }
         app.automotion.ui.home.AutoMotionUiSlots.accountSettingsRow = {
             app.automotion.aiassistant.AccountSettingsEntryCard(aiAssistant) {
+                pendingAccountPwOobCode = ""
+                pendingAccountPwEmail = ""
                 accountSettingsInitialTab = 0
                 openAccountSettings = true
             }
@@ -696,20 +700,43 @@ class MainActivity : ComponentActivity() {
                     app.automotion.mcp.McpControlPanelDialog(
                         controller = aiAssistant,
                         onOpenAccountSettings = {
-                            openMcpCenter = false
-                            accountSettingsInitialTab = 2
-                            openAccountSettings = true
+                            if (aiAssistant.session?.isServerVerifiedAdmin != true) {
+                                openMcpCenter = false
+                                pendingAccountPwOobCode = ""
+                                pendingAccountPwEmail = ""
+                                accountSettingsInitialTab = 3
+                                openAccountSettings = true
+                            }
                         },
                         onClose = { openMcpCenter = false },
                     )
                 }
-                if (openAccountSettings) {
+                if (openAccountSettings && aiAssistant.isSignedIn && aiAssistant.session?.isServerVerifiedAdmin != true) {
                     app.automotion.aiassistant.AccountSettingsDialog(
                         controller = aiAssistant,
                         initialTab = accountSettingsInitialTab,
-                        onOpenMcpControl = {
+                        pendingPwResetOobCode = pendingAccountPwOobCode,
+                        pendingPwResetEmail = pendingAccountPwEmail,
+                        onConsumePwResetOob = {
+                            pendingAccountPwOobCode = ""
+                            pendingAccountPwEmail = ""
+                        },
+                        onOpenMcpConsole = {
                             openAccountSettings = false
                             openMcpCenter = true
+                        },
+                        onOpenApiSettings = {
+                            openAccountSettings = false
+                            deskMenu.openSettings()
+                            openSettingsToApiTick++
+                        },
+                        onLoggedOut = {
+                            openAccountSettings = false
+                            openMcpCenter = false
+                            openAdminPanel = false
+                            pendingAccountPwOobCode = ""
+                            pendingAccountPwEmail = ""
+                            deskSheet = null
                         },
                         onClose = { openAccountSettings = false },
                     )
@@ -1337,6 +1364,20 @@ class MainActivity : ComponentActivity() {
             }
             "auth-verified" -> {
                 authVerifyTriggerTick++
+                intent.data = null
+            }
+            "account-pw-reset" -> {
+                val oob = data.getQueryParameter("oobCode")?.trim().orEmpty()
+                val emailParam = data.getQueryParameter("email")?.trim().orEmpty()
+                val session = aiAssistant.session
+                val emailMatches = emailParam.isBlank() ||
+                    session?.email.orEmpty().equals(emailParam, ignoreCase = true)
+                if (aiAssistant.isSignedIn && session != null && !session.isServerVerifiedAdmin && oob.isNotBlank() && emailMatches) {
+                    pendingAccountPwOobCode = oob
+                    pendingAccountPwEmail = emailParam.ifBlank { session.email }
+                    accountSettingsInitialTab = 2
+                    openAccountSettings = true
+                }
                 intent.data = null
             }
         }

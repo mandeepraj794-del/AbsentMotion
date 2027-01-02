@@ -49,7 +49,7 @@ class AiVoiceManager(
         stop()
 
         if (prefs.useGeminiNeuralVoice) {
-            if (credentials.hasKey(AiProviderKind.GEMINI)) {
+            if (credentials.hasEnabledKey(AiProviderKind.GEMINI)) {
                 val played = tryGeminiNeuralTts(text)
                 if (played) return
             } else if (!proxyApiKey.isNullOrBlank() && proxyBaseUrl.isNotBlank()) {
@@ -88,7 +88,7 @@ class AiVoiceManager(
     }
 
     private suspend fun tryGeminiNeuralTts(text: String): Boolean {
-        val slots = credentials.activeSlots(AiProviderKind.GEMINI)
+        val slots = credentials.enabledSlots(AiProviderKind.GEMINI)
         if (slots.isEmpty()) return false
         val voice = prefs.voiceName
         for (slot in slots) {

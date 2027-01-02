@@ -166,6 +166,10 @@ internal fun QuickItem(id: String, settings: AppSettings, onAdvanced: () -> Unit
     when (id) {
         "app" -> {
             AppCard(settings) { onOpen("whatsNew") }
+            AutoMotionUiSlots.accountSettingsRow?.let { acc ->
+                Spacer(Modifier.height(CardGap))
+                Box(Modifier.padding(horizontal = 6.dp)) { acc() }
+            }
             AutoMotionUiSlots.adminControlRow?.let { admin ->
                 Spacer(Modifier.height(CardGap))
                 Box(Modifier.padding(horizontal = 6.dp)) { admin() }
@@ -177,10 +181,6 @@ internal fun QuickItem(id: String, settings: AppSettings, onAdvanced: () -> Unit
             AutoMotionUiSlots.mcpControlRow?.let { mcp ->
                 Spacer(Modifier.height(CardGap))
                 Box(Modifier.padding(horizontal = 6.dp)) { mcp() }
-            }
-            AutoMotionUiSlots.accountSettingsRow?.let { acc ->
-                Spacer(Modifier.height(CardGap))
-                Box(Modifier.padding(horizontal = 6.dp)) { acc() }
             }
         }
         "advanced" -> LinkRow(stringResource(R.string.settings_advanced_open), onClick = onAdvanced)

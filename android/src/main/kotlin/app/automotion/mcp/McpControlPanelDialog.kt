@@ -343,7 +343,7 @@ fun McpControlPanelDialog(
                             }
                     },
                     onToggleShowCloudTok = { showCloudToken = !showCloudToken },
-                    onOpenAccountSettings = onOpenAccountSettings,
+                    onOpenAccountSettings = if (controller.session?.isServerVerifiedAdmin == true) null else onOpenAccountSettings,
                     onRunSelfTest = {
                         if (!localEnabled) {
                             localEnabled = true
@@ -511,7 +511,7 @@ private fun McpServerControlTab(
     onCustomLocalTokenChange: (String) -> Unit,
     onApplyCustomLocalToken: () -> Unit,
     onToggleShowCloudTok: () -> Unit,
-    onOpenAccountSettings: () -> Unit,
+    onOpenAccountSettings: (() -> Unit)?,
     onRunSelfTest: () -> Unit,
 ) {
     Column(
@@ -565,11 +565,13 @@ private fun McpServerControlTab(
                     McpActionBtn("Save Custom", primary = false, onClick = onApplyCustomLocalToken)
                 }
             }
-            McpActionBtn(
-                label = "Account Settings & Connected AI Agents (${McpRuntime.localAgents.size} local)",
-                primary = false,
-                onClick = onOpenAccountSettings,
-            )
+            if (onOpenAccountSettings != null) {
+                McpActionBtn(
+                    label = "Account Settings & Connected AI Agents (${McpRuntime.localAgents.size} local)",
+                    primary = false,
+                    onClick = onOpenAccountSettings,
+                )
+            }
         }
 
         McpSectionCard("CLOUD REMOTE MCP & PHONE RELAY BRIDGE") {

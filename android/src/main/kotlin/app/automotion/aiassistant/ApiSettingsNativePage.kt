@@ -530,7 +530,9 @@ fun ApiSettingsNativePage(
                 for (slot in 0 until AiModelsConfig.MAX_KEY_SLOTS) {
                     val hasSlot = remember(controller.keyRevision, provider, slot) { controller.host.credentials.hasKeySlot(provider, slot) }
                     val suffix = remember(controller.keyRevision, provider, slot) { controller.host.credentials.maskedSuffix(provider, slot).orEmpty() }
-                    val title = if (slot == 0) "Key 1 (Default)" else "Key ${slot + 1} (Backup)"
+                    val slotEnabled = remember(controller.keyRevision, provider, slot) { controller.isApiKeySlotEnabled(provider, slot) }
+                    val customLbl = remember(controller.keyRevision, provider, slot) { controller.apiKeySlotLabel(provider, slot) }
+                    val title = if (hasSlot) customLbl else if (slot == 0) "Key 1 (Default)" else "Key ${slot + 1} (Backup)"
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -543,8 +545,16 @@ fun ApiSettingsNativePage(
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                             Text(title, color = Am.HomeInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                             Text(
-                                if (hasSlot) "Saved $suffix" else "Empty",
-                                color = if (hasSlot) Color(0xFF10B981) else Am.HomeDim,
+                                when {
+                                    hasSlot && slotEnabled -> "Saved $suffix"
+                                    hasSlot -> "Disabled $suffix"
+                                    else -> "Empty"
+                                },
+                                color = when {
+                                    hasSlot && slotEnabled -> Color(0xFF10B981)
+                                    hasSlot -> Color(0xFFF59E0B)
+                                    else -> Am.HomeDim
+                                },
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium,
                             )
