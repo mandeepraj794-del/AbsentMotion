@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.luminance
 
 class AppSettings(internal val context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -584,7 +585,11 @@ class AppSettings(internal val context: Context) {
         get() = themeState
         set(value) {
             themeState = value
-            prefs.edit().putString("theme", value).apply()
+            val editor = prefs.edit().putString("theme", value)
+            if (value != Themes.SYSTEM && Themes.palette(context, value, systemDarkState).HomeBg.luminance() > 0.5f) {
+                editor.putString("lastLightTheme", value)
+            }
+            editor.apply()
             if (value == Themes.SYSTEM) systemDarkState = app.automotion.platform.systemDark(context)
             show(look())
         }
@@ -595,6 +600,21 @@ class AppSettings(internal val context: Context) {
             systemDarkState = value
             if (themeState == Themes.SYSTEM) show(look())
         }
+
+    val appearanceMode: String
+        get() = when {
+            themeState == Themes.SYSTEM -> Themes.SYSTEM
+            look().HomeBg.luminance() <= 0.5f -> "dark"
+            else -> "light"
+        }
+
+    fun setAppearanceMode(mode: String) {
+        theme = when (mode.lowercase()) {
+            Themes.SYSTEM -> Themes.SYSTEM
+            "dark" -> "Dark"
+            else -> prefs.getString("lastLightTheme", Themes.DEFAULT)?.takeIf { it != "Dark" && it != Themes.SYSTEM } ?: Themes.DEFAULT
+        }
+    }
 
     val themes: List<Pair<String, UiText>>
         get() = listOf(Themes.SYSTEM to txt(R.string.theme_system)) + Palette.BuiltIn.filter { it.first !in removedThemesState }.map { it.first to builtInThemeName(it.first) } +

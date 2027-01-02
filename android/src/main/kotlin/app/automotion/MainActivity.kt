@@ -393,6 +393,11 @@ class MainActivity : ComponentActivity() {
         app.automotion.ui.home.AutoMotionUiSlots.physicalSmallestWidthDp = {
             app.automotion.aiassistant.DisplayScaleManager.defaultSmallestWidthDp()
         }
+        app.automotion.ui.home.AutoMotionUiSlots.themeModeGetter = { settings.appearanceMode }
+        app.automotion.ui.home.AutoMotionUiSlots.themeModeSetter = { chosen ->
+            app.automotion.ui.theme.ThemeFade.change { settings.setAppearanceMode(chosen) }
+        }
+        app.automotion.ui.home.AutoMotionUiSlots.systemDarkGetter = { settings.systemDark }
         app.automotion.mcp.McpServiceHost.attach(this, aiAssistant)
         crashSaver = RecoveryHandler.install(recovery) { editor?.let { it.projectId to it.project } }
         val reopen = savedInstanceState?.getString(OPEN_PROJECT)
@@ -490,6 +495,24 @@ class MainActivity : ComponentActivity() {
                 }.onFailure { err ->
                     authGateNotice = err.message ?: "Could not auto-login. Please log in with your new password."
                     authGateIsError = true
+                }
+            }
+            val mainLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+            androidx.compose.runtime.DisposableEffect(mainLifecycleOwner) {
+                val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                    if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && aiAssistant.isSignedIn && aiAssistant.session?.isServerVerifiedAdmin != true) {
+                        lifecycleScope.launch { aiAssistant.refreshAccountSync(silent = true) }
+                    }
+                }
+                mainLifecycleOwner.lifecycle.addObserver(obs)
+                onDispose { mainLifecycleOwner.lifecycle.removeObserver(obs) }
+            }
+            LaunchedEffect(aiAssistant.suspensionKickoutNotice, aiAssistant.isSignedIn) {
+                val kick = aiAssistant.suspensionKickoutNotice
+                if (kick.isNotBlank() && !aiAssistant.isSignedIn) {
+                    authGateNotice = kick
+                    authGateIsError = true
+                    aiAssistant.suspensionKickoutNotice = ""
                 }
             }
             LaunchedEffect(aiAssistant.isSignedIn, aiAssistant.session?.isServerVerifiedAdmin, aiAssistant.session?.photoBase64) {
@@ -1445,6 +1468,9 @@ class MainActivity : ComponentActivity() {
         app.automotion.ui.home.AutoMotionUiSlots.accountSettingsRow = null
         app.automotion.ui.home.AutoMotionUiSlots.homeAdminBar = null
         app.automotion.ui.home.AutoMotionUiSlots.userAvatarBitmap = null
+        app.automotion.ui.home.AutoMotionUiSlots.themeModeGetter = null
+        app.automotion.ui.home.AutoMotionUiSlots.themeModeSetter = null
+        app.automotion.ui.home.AutoMotionUiSlots.systemDarkGetter = null
     }
 
     private fun watchMemory() {

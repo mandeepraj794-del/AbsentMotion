@@ -324,6 +324,28 @@ internal fun CustomizationRows(settings: AppSettings) {
 
 @Composable
 internal fun CustomizationAppearanceRows(settings: AppSettings) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 15.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            "Theme Appearance",
+            color = Am.HomeInk,
+            fontSize = if (DESK) 14.sp else 12.sp,
+            fontWeight = if (DESK) FontWeight.Normal else FontWeight.Bold,
+        )
+        ThemeAppearancePills(
+            mode = settings.appearanceMode,
+            systemIsDark = settings.systemDark,
+        ) { chosen ->
+            if (chosen != settings.appearanceMode) {
+                app.automotion.ui.theme.ThemeFade.change { settings.setAppearanceMode(chosen) }
+            }
+        }
+    }
+    Divider(16.dp)
     ThemeRow(settings)
     if (DESK) {
         Divider(16.dp)

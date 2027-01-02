@@ -116,6 +116,7 @@ import app.automotion.mcp.McpConfigStore
 import app.automotion.mcp.McpRuntime
 import app.automotion.mcp.McpServiceHost
 import app.automotion.ui.home.AutoMotionUiSlots
+import app.automotion.ui.theme.Am
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -128,17 +129,30 @@ import java.util.Locale
 import kotlin.math.min
 import android.graphics.Canvas as AndroidCanvas
 
-private val HtmlBg = Color(0xFF121317)
-private val HtmlCard = Color(0xFF1D2028)
-private val HtmlCardElevated = Color(0xFF232732)
-private val HtmlBorder = Color(0xFF292D38)
-private val HtmlText = Color(0xFFF5F5F7)
-private val HtmlMuted = Color(0xFF9699A3)
-private val HtmlTeal = Color(0xFF20B9CA)
-private val HtmlOrange = Color(0xFFF47C52)
-private val HtmlDanger = Color(0xFFE5484D)
-private val HtmlGreen = Color(0xFF10B981)
-private val HtmlAmber = Color(0xFFF59E0B)
+private val HtmlBg: Color
+    @Composable get() = if (Am.homeIsLight) Am.HomeBg else Color(0xFF121317)
+private val HtmlCard: Color
+    @Composable get() = if (Am.homeIsLight) Am.Card else Color(0xFF1D2028)
+private val HtmlCardElevated: Color
+    @Composable get() = if (Am.homeIsLight) Am.HomePanel else Color(0xFF232732)
+private val HtmlBorder: Color
+    @Composable get() = if (Am.homeIsLight) Am.HomeLine else Color(0xFF292D38)
+private val HtmlText: Color
+    @Composable get() = if (Am.homeIsLight) Am.HomeInk else Color(0xFFF5F5F7)
+private val HtmlMuted: Color
+    @Composable get() = if (Am.homeIsLight) Am.HomeMid else Color(0xFF9699A3)
+private val HtmlTeal: Color
+    @Composable get() = if (Am.homeIsLight) Color(0xFF0E9AA9) else Color(0xFF20B9CA)
+private val HtmlOnTeal: Color
+    @Composable get() = if (Am.homeIsLight) Color.White else Color(0xFF0A0B0E)
+private val HtmlOrange: Color
+    @Composable get() = if (Am.homeIsLight) Color(0xFFD95D32) else Color(0xFFF47C52)
+private val HtmlDanger: Color
+    @Composable get() = if (Am.homeIsLight) Color(0xFFD9383E) else Color(0xFFE5484D)
+private val HtmlGreen: Color
+    @Composable get() = if (Am.homeIsLight) Color(0xFF059669) else Color(0xFF10B981)
+private val HtmlAmber: Color
+    @Composable get() = if (Am.homeIsLight) Color(0xFFD97706) else Color(0xFFF59E0B)
 
 private enum class AccountScreen {
     HOME,
@@ -207,19 +221,17 @@ fun AccountSettingsEntryCard(
         AutoMotionUiSlots.userAvatarBitmap ?: BrandStudioStore.decodeBase64ImageBitmap(session.photoBase64)
     }
 
+    val entryGrad = if (Am.homeIsLight) {
+        listOf(Color(0xFFE7F6F8), Am.Card, Color(0xFFFFF3EC))
+    } else {
+        listOf(Color(0xFF132932), Color(0xFF1C202B), Color(0xFF211C25))
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(
-                Brush.horizontalGradient(
-                    listOf(
-                        Color(0xFF132932),
-                        Color(0xFF1C202B),
-                        Color(0xFF211C25),
-                    ),
-                ),
-            )
+            .background(Brush.horizontalGradient(entryGrad))
             .border(1.dp, HtmlTeal.copy(alpha = 0.44f), RoundedCornerShape(16.dp))
             .clickable { onOpen() }
             .padding(horizontal = 14.dp, vertical = 14.dp),
@@ -972,6 +984,7 @@ fun AccountSettingsDialog(
                                 translationY = cropOffsetY
                             },
                     )
+                    val cropRingColor = HtmlTeal
                     Canvas(
                         modifier = Modifier
                             .fillMaxSize()
@@ -986,7 +999,7 @@ fun AccountSettingsDialog(
                             blendMode = BlendMode.Clear,
                         )
                         drawCircle(
-                            color = HtmlTeal,
+                            color = cropRingColor,
                             radius = radius,
                             center = center,
                             style = Stroke(width = 2.dp.toPx()),
@@ -2490,7 +2503,7 @@ private fun PermissionAllowRow(
                     .clickable { onAllow() }
                     .padding(horizontal = 14.dp, vertical = 7.dp),
             ) {
-                Text("Allow", color = Color(0xFF0A0B0E), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("Allow", color = HtmlOnTeal, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -2704,7 +2717,7 @@ private fun HtmlButton(
     val textColor = when {
         danger -> HtmlDanger
         amber -> HtmlAmber
-        primary -> Color(0xFF0A0B0E)
+        primary -> HtmlOnTeal
         else -> HtmlText
     }
     Box(

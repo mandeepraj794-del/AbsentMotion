@@ -284,6 +284,98 @@ object AutoMotionUiSlots {
     var liveBrand by mutableStateOf(LiveBrandState())
     var customLogoBitmap by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
     var userAvatarBitmap by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
+    var themeModeGetter: (() -> String)? = null
+    var themeModeSetter: ((String) -> Unit)? = null
+    var systemDarkGetter: (() -> Boolean)? = null
+}
+
+@Composable
+internal fun ThemeAppearancePills(
+    mode: String,
+    systemIsDark: Boolean,
+    modifier: Modifier = Modifier,
+    onSelect: (String) -> Unit,
+) {
+    val options = listOf(
+        app.automotion.ui.theme.Themes.SYSTEM to "System",
+        "light" to "Light",
+        "dark" to "Dark",
+    )
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Am.HomePanel)
+            .border(1.dp, Am.HomeLine.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        options.forEach { (id, label) ->
+            val selected = mode == id
+            val detail = if (id == app.automotion.ui.theme.Themes.SYSTEM) {
+                "$label (${if (systemIsDark) "Dark" else "Light"})"
+            } else label
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (selected) Am.Card else Color.Transparent)
+                    .then(
+                        if (selected) Modifier.border(1.dp, Am.HomeAccent.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                        else Modifier,
+                    )
+                    .clickable { onSelect(id) }
+                    .padding(vertical = 8.dp, horizontal = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    detail,
+                    color = if (selected) Am.HomeAccent else Am.HomeMid,
+                    fontSize = 12.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeAppearanceCard(settings: AppSettings) {
+    val mode = settings.appearanceMode
+    val sysDark = settings.systemDark
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(Am.Card)
+            .border(1.dp, Am.HomeLine.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Badge("palette", Am.HomeAccent, 36)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Theme Appearance", color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    when (mode) {
+                        app.automotion.ui.theme.Themes.SYSTEM -> "Follows device (${if (sysDark) "Dark" else "Light"})"
+                        "dark" -> "Dark mode active"
+                        else -> "Light mode active"
+                    },
+                    color = Am.HomeDim,
+                    fontSize = 12.sp,
+                )
+            }
+        }
+        ThemeAppearancePills(mode = mode, systemIsDark = sysDark) { chosen ->
+            if (chosen != mode) {
+                app.automotion.ui.theme.ThemeFade.change { settings.setAppearanceMode(chosen) }
+            }
+        }
+    }
 }
 
 @Composable
@@ -305,6 +397,7 @@ private fun Main(
             AutoMotionUiSlots.adminStudioRow?.let { studio -> Appear(1) { studio() } }
             AutoMotionUiSlots.mcpControlRow?.let { mcp -> Appear(1) { mcp() } }
             Appear(1) { WideTile(SettingsSection.Customization, swatches = true) { onOpen(SettingsSection.Customization) } }
+            Appear(1) { ThemeAppearanceCard(settings) }
             ApiSettingsSlot.row?.let { slot -> Appear(2) { slot(onOpenApi) } }
             Appear(2) {
                 SettingsBubble {

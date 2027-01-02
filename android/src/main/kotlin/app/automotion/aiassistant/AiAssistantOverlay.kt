@@ -95,20 +95,32 @@ import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 
-private val PanelBg = Color(0xFF0A0F1F)
-private val HeaderBg = Color(0xFF10172D)
-private val CardBg = Color(0xFF151E38)
-private val BorderCol = Color(0xFF28345F)
+private val PanelBg: Color
+    @Composable get() = if (Am.homeIsLight) Am.HomeBg else Color(0xFF0A0F1F)
+private val HeaderBg: Color
+    @Composable get() = if (Am.homeIsLight) Am.Card else Color(0xFF10172D)
+private val CardBg: Color
+    @Composable get() = if (Am.homeIsLight) Am.Card else Color(0xFF151E38)
+private val BorderCol: Color
+    @Composable get() = if (Am.homeIsLight) Am.HomeLine else Color(0xFF28345F)
 private val Accent = Color(0xFF6366F1)
-private val AccentSoft = Color(0xFF8FA2FF)
+private val AccentSoft: Color
+    @Composable get() = if (Am.homeIsLight) Color(0xFF4F46E5) else Color(0xFF8FA2FF)
 private val UserBubble = Color(0xFF4F46E5)
-private val ToolBubbleBg = Color(0xFF0E2A2B)
+private val ToolBubbleBg: Color
+    @Composable get() = if (Am.homeIsLight) Color(0xFFE6F7F5) else Color(0xFF0E2A2B)
 private val ToolBubbleBorder = Color(0xFF14B8A6)
-private val ToolText = Color(0xFF99F6E4)
-private val ErrorBubbleBg = Color(0xFF3B1D2E)
+private val ToolText: Color
+    @Composable get() = if (Am.homeIsLight) Color(0xFF0F766E) else Color(0xFF99F6E4)
+private val ErrorBubbleBg: Color
+    @Composable get() = if (Am.homeIsLight) Color(0xFFFEE2E2) else Color(0xFF3B1D2E)
 private val ErrorBubbleBorder = Color(0xFFFB7185)
-private val ErrorText = Color(0xFFFECDD3)
-private val MutedText = Color(0xFF94A3B8)
+private val ErrorText: Color
+    @Composable get() = if (Am.homeIsLight) Color(0xFF991B1B) else Color(0xFFFECDD3)
+private val MutedText: Color
+    @Composable get() = if (Am.homeIsLight) Am.HomeMid else Color(0xFF94A3B8)
+private val PrimaryInk: Color
+    @Composable get() = if (Am.homeIsLight) Am.HomeInk else Color.White
 private val LiveRed = Color(0xFFF43F5E)
 
 data class PendingConfirmation(
@@ -127,6 +139,7 @@ class AiAssistantController(val host: AiAssistantHost) {
     var useAccountDefault by mutableStateOf(host.prefs.useAccountDefault)
     var syncingAccount by mutableStateOf(false)
     var accountStatus by mutableStateOf("")
+    var suspensionKickoutNotice by mutableStateOf("")
 
     var panelOpen by mutableStateOf(false)
     var floatingEnabled by mutableStateOf(host.prefs.floatingEnabled)
@@ -169,6 +182,7 @@ class AiAssistantController(val host: AiAssistantHost) {
     fun onAuthenticated(newSession: AuthUserSession) {
         session = newSession
         isSignedIn = true
+        suspensionKickoutNotice = ""
         host.prefs.useAccountDefault = true
         useAccountDefault = true
         accountStatus = "Synced with ${newSession.email.ifBlank { "your account" }}"
@@ -203,6 +217,12 @@ class AiAssistantController(val host: AiAssistantHost) {
                 session = null
                 isSignedIn = false
                 accountStatus = ""
+                if (err is SecurityRejectionException) {
+                    val m = err.message.orEmpty()
+                    if (m.contains("suspend", ignoreCase = true)) {
+                        suspensionKickoutNotice = m
+                    }
+                }
                 keyRevision++
             } else if (!silent) {
                 accountStatus = err.message ?: "Account sync failed."
@@ -295,6 +315,7 @@ class AiAssistantController(val host: AiAssistantHost) {
         session = null
         isSignedIn = false
         accountStatus = ""
+        suspensionKickoutNotice = ""
         keyRevision++
     }
 
@@ -968,12 +989,12 @@ fun AiAssistantOverlayHost(controller: AiAssistantController) {
     controller.pendingConfirm?.let { ask ->
         AlertDialog(
             onDismissRequest = { ask.onAnswer(false) },
-            title = { Text(ask.title, color = Color.White, fontWeight = FontWeight.Bold) },
-            text = { Text(ask.message, color = Color(0xFFE2E8F0), fontSize = 14.sp) },
+            title = { Text(ask.title, color = PrimaryInk, fontWeight = FontWeight.Bold) },
+            text = { Text(ask.message, color = MutedText, fontSize = 14.sp) },
             containerColor = HeaderBg,
             confirmButton = {
                 TextButton(onClick = { ask.onAnswer(true) }) {
-                    Text("Allow", color = Color(0xFF818CF8), fontWeight = FontWeight.Bold)
+                    Text("Allow", color = AccentSoft, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -1013,7 +1034,7 @@ private fun PanelHeader(
             val brandName = app.automotion.ui.home.AutoMotionUiSlots.liveBrand.appName.trim().ifBlank { "AutoMotion" }
             Text(
                 text = "$brandName AI",
-                color = Color.White,
+                color = PrimaryInk,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
@@ -1037,7 +1058,7 @@ private fun PanelHeader(
                 }
                 .padding(horizontal = 8.dp, vertical = 6.dp),
         ) {
-            Text("MCP", color = Color(0xFF67E8F9), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("MCP", color = if (Am.homeIsLight) Color(0xFF0E7490) else Color(0xFF67E8F9), fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.width(6.dp))
         HeaderIconBtn(
@@ -1045,18 +1066,18 @@ private fun PanelHeader(
             onClick = { controller.setVoiceReplies(!controller.voiceRepliesEnabled) },
         ) {
             VolumeVectorIcon(
-                tint = if (controller.voiceRepliesEnabled) Color(0xFFE0E7FF) else MutedText,
+                tint = if (controller.voiceRepliesEnabled) PrimaryInk else MutedText,
                 muted = !controller.voiceRepliesEnabled,
                 size = 17.dp,
             )
         }
         Spacer(Modifier.width(6.dp))
         HeaderIconBtn(active = false, onClick = onOpenSettings) {
-            SettingsVectorIcon(tint = Color(0xFFE0E7FF), size = 17.dp)
+            SettingsVectorIcon(tint = PrimaryInk, size = 17.dp)
         }
         Spacer(Modifier.width(6.dp))
         HeaderIconBtn(active = false, onClick = onClose) {
-            CloseVectorIcon(tint = Color(0xFFE0E7FF), size = 14.dp)
+            CloseVectorIcon(tint = PrimaryInk, size = 14.dp)
         }
     }
 }
@@ -1071,7 +1092,7 @@ private fun HeaderIconBtn(
         modifier = Modifier
             .size(34.dp)
             .clip(CircleShape)
-            .background(if (active) Accent.copy(alpha = 0.25f) else Color(0xFF1E294D))
+            .background(if (active) Accent.copy(alpha = 0.25f) else if (Am.homeIsLight) Am.HomePanel else Color(0xFF1E294D))
             .border(1.dp, if (active) Accent.copy(alpha = 0.65f) else BorderCol, CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -1231,23 +1252,25 @@ private fun AiChatBody(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
+            val btnSurface = if (Am.homeIsLight) Am.HomePanel else Color(0xFF1E294D)
+            val btnIcon = if (Am.homeIsLight) Accent else Color(0xFFC7D2FE)
             Box(
                 modifier = Modifier
                     .size(38.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF1E294D))
+                    .background(btnSurface)
                     .border(1.dp, BorderCol, CircleShape)
                     .clickable(enabled = !controller.busy, onClick = onAttach),
                 contentAlignment = Alignment.Center,
             ) {
-                AttachVectorIcon(tint = Color(0xFFC7D2FE), size = 18.dp)
+                AttachVectorIcon(tint = btnIcon, size = 18.dp)
             }
             Box(
                 modifier = Modifier
                     .size(38.dp)
                     .scale(if (isListening) pulseScale else 1f)
                     .clip(CircleShape)
-                    .background(if (isListening) LiveRed.copy(alpha = 0.24f) else Color(0xFF1E294D))
+                    .background(if (isListening) LiveRed.copy(alpha = 0.24f) else btnSurface)
                     .border(
                         width = if (isListening) 2.dp else 1.dp,
                         color = if (isListening) LiveRed.copy(alpha = pulseAlpha) else BorderCol,
@@ -1257,7 +1280,7 @@ private fun AiChatBody(
                 contentAlignment = Alignment.Center,
             ) {
                 MicVectorIcon(
-                    tint = if (isListening) LiveRed else Color(0xFFC7D2FE),
+                    tint = if (isListening) LiveRed else btnIcon,
                     size = 18.dp,
                 )
             }
@@ -1274,7 +1297,7 @@ private fun AiChatBody(
                 if (controller.promptDraft.isEmpty()) {
                     Text(
                         if (isListening) "Speak now..." else "Ask or command in Hindi / Hinglish / English",
-                        color = Color(0xFF64748B),
+                        color = MutedText,
                         fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1283,7 +1306,7 @@ private fun AiChatBody(
                 BasicTextField(
                     value = controller.promptDraft,
                     onValueChange = { controller.promptDraft = it },
-                    textStyle = TextStyle(color = Color.White, fontSize = 13.sp),
+                    textStyle = TextStyle(color = PrimaryInk, fontSize = 13.sp),
                     cursorBrush = SolidColor(Accent),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = { onSend() }),
@@ -1306,15 +1329,17 @@ private fun AiChatBody(
 
 @Composable
 private fun QuickChip(label: String, onClick: () -> Unit) {
+    val bg = if (Am.homeIsLight) Am.HomePanel else Color(0xFF182240)
+    val fg = if (Am.homeIsLight) Accent else Color(0xFFC7D2FE)
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
-            .background(Color(0xFF182240))
+            .background(bg)
             .border(1.dp, BorderCol, RoundedCornerShape(999.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 11.dp, vertical = 6.dp),
     ) {
-        Text(label, color = Color(0xFFC7D2FE), fontSize = 11.sp)
+        Text(label, color = fg, fontSize = 11.sp)
     }
 }
 
@@ -1335,7 +1360,8 @@ private fun MessageBubble(entry: AiChatEntry) {
     val txtColor = when {
         entry.isError -> ErrorText
         entry.isToolLog -> ToolText
-        else -> Color.White
+        entry.isUser -> Color.White
+        else -> PrimaryInk
     }
     Row(
         modifier = Modifier.fillMaxWidth(),

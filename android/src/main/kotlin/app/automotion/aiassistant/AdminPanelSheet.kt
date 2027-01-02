@@ -28,6 +28,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -46,8 +48,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.automotion.BuildConfig
+import app.automotion.ui.home.AutoMotionUiSlots
+import app.automotion.ui.home.ThemeAppearancePills
 import app.automotion.ui.theme.Am
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun AdminControlCenterDialog(
@@ -67,10 +74,20 @@ fun AdminControlCenterDialog(
     var overview by remember { mutableStateOf<AdminOverviewPayload?>(null) }
     var loading by remember { mutableStateOf(true) }
     var savingVersion by remember { mutableStateOf(false) }
+    var moderatingUid by remember { mutableStateOf("") }
     var statusMsg by remember { mutableStateOf("") }
     var statusErr by remember { mutableStateOf(false) }
 
-    var appNameDraft by remember { mutableStateOf(app.automotion.ui.home.AutoMotionUiSlots.liveBrand.appName) }
+    var userQuery by remember { mutableStateOf("") }
+    var userFilter by remember { mutableStateOf("all") }
+    var tempTarget by remember { mutableStateOf<AdminUserSummary?>(null) }
+    var permTarget by remember { mutableStateOf<AdminUserSummary?>(null) }
+    var suspendDurationInput by remember { mutableStateOf("24") }
+    var suspendUnit by remember { mutableStateOf("hours") }
+    var suspendReasonInput by remember { mutableStateOf("") }
+    var presetDurationMinutes by remember { mutableLongStateOf(0L) }
+
+    var appNameDraft by remember { mutableStateOf(AutoMotionUiSlots.liveBrand.appName) }
     var versionCodeDraft by remember { mutableStateOf(BuildConfig.VERSION_CODE.toString()) }
     var versionNameDraft by remember { mutableStateOf(BuildConfig.VERSION_NAME) }
     var downloadUrlDraft by remember { mutableStateOf("") }
@@ -89,7 +106,7 @@ fun AdminControlCenterDialog(
         loading = false
         res.onSuccess { data ->
             overview = data
-            appNameDraft = data.appName.ifBlank { app.automotion.ui.home.AutoMotionUiSlots.liveBrand.appName }
+            appNameDraft = data.appName.ifBlank { AutoMotionUiSlots.liveBrand.appName }
             versionCodeDraft = data.versionCode.toString()
             versionNameDraft = data.versionName
             downloadUrlDraft = data.downloadUrl
@@ -103,6 +120,31 @@ fun AdminControlCenterDialog(
     }
 
     LaunchedEffect(Unit) { reloadOverview() }
+
+    fun applyModeration(target: AdminUserSummary, action: String, durationMinutes: Long = 0L, reason: String = "") {
+        moderatingUid = target.uid
+        scope.launch {
+            val res = controller.authClient.moderateAdminUser(
+                targetUid = target.uid,
+                action = action,
+                durationMinutes = durationMinutes,
+                reason = reason,
+            )
+            moderatingUid = ""
+            res.onSuccess { (msg, updatedUser) ->
+                tempTarget = null
+                permTarget = null
+                overview = overview?.let { cur ->
+                    cur.copy(recentUsers = cur.recentUsers.map { if (it.uid == updatedUser.uid) updatedUser else it })
+                }
+                statusMsg = msg
+                statusErr = false
+            }.onFailure { err ->
+                statusMsg = err.message ?: "Moderation action failed."
+                statusErr = true
+            }
+        }
+    }
 
     Dialog(
         onDismissRequest = onClose,
@@ -194,6 +236,27 @@ fun AdminControlCenterDialog(
                     }
                 }
 
+                val themeGetter = AutoMotionUiSlots.themeModeGetter
+                val themeSetter = AutoMotionUiSlots.themeModeSetter
+                if (themeGetter != null && themeSetter != null) {
+                    val curMode = themeGetter()
+                    val sysDark = AutoMotionUiSlots.systemDarkGetter?.invoke() ?: false
+                    AdminCard("APP THEME APPEARANCE (ADMIN & USER)") {
+                        Text(
+                            "Switch System, Light, or Dark appearance across Admin and User screens.",
+                            color = Am.HomeDim,
+                            fontSize = 11.sp,
+                        )
+                        ThemeAppearancePills(
+                            mode = curMode,
+                            systemIsDark = sysDark,
+                            onSelect = { chosen ->
+                                if (chosen != curMode) themeSetter(chosen)
+                            },
+                        )
+                    }
+                }
+
                 AdminCard("SECURITY & ANTI-TAMPER TELEMETRY") {
                     Text("Runtime JNI & Certificate Verification: ${if (integrityFlags == 0) "VERIFIED CLEAN" else "FLAGGED"}", color = if (integrityFlags == 0) Color(0xFF10B981) else Color(0xFFEF4444), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Text("Signing Cert SHA-256: ${certSha.take(16)}...${certSha.takeLast(8)}", color = Am.HomeDim, fontSize = 11.sp)
@@ -282,35 +345,167 @@ fun AdminControlCenterDialog(
                     }
                 }
 
-                AdminCard("SYNCED USERS (${overview?.userCount ?: 0})") {
-                    val users = overview?.recentUsers.orEmpty()
-                    if (users.isEmpty()) {
+                val allUsers = overview?.recentUsers.orEmpty()
+                val suspendedCount = allUsers.count { it.suspensionStatus != "active" }
+                val onlineCount = allUsers.count { it.online }
+                AdminCard("USERS & MODERATION (${overview?.userCount ?: 0} • $onlineCount online • $suspendedCount suspended)") {
+                    AdminInput(
+                        value = userQuery,
+                        hint = "Search user by email, name, or @username...",
+                        onChange = { userQuery = it },
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf("all" to "All (${allUsers.size})", "active" to "Active", "suspended" to "Suspended ($suspendedCount)").forEach { (key, lbl) ->
+                            val picked = userFilter == key
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (picked) Color(0xFF7C3AED).copy(alpha = 0.2f) else Am.HomeBg)
+                                    .border(1.dp, if (picked) Color(0xFF8B5CF6) else Am.HomeLine.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                                    .clickable { userFilter = key }
+                                    .padding(vertical = 7.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(lbl, color = if (picked) Color(0xFFA78BFA) else Am.HomeDim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            }
+                        }
+                    }
+                    val filteredUsers = remember(allUsers, userQuery, userFilter) {
+                        val q = userQuery.trim().lowercase()
+                        allUsers.filter { u ->
+                            val matchesFilter = when (userFilter) {
+                                "active" -> u.suspensionStatus == "active"
+                                "suspended" -> u.suspensionStatus != "active"
+                                else -> true
+                            }
+                            val matchesQuery = q.isEmpty() ||
+                                u.email.lowercase().contains(q) ||
+                                u.displayName.lowercase().contains(q) ||
+                                u.username.lowercase().contains(q) ||
+                                u.uid.lowercase().contains(q)
+                            matchesFilter && matchesQuery
+                        }
+                    }
+                    if (filteredUsers.isEmpty()) {
                         Text(
-                            if (loading) "Loading Firestore users..." else "No synced users yet.",
+                            if (loading) "Loading Firestore users..." else "No matching users.",
                             color = Am.HomeDim,
                             fontSize = 12.sp,
                         )
                     } else {
-                        users.forEachIndexed { idx, user ->
+                        filteredUsers.forEachIndexed { idx, user ->
                             if (idx > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Am.HomeLine.copy(alpha = 0.35f)))
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        user.email.ifBlank { user.uid },
-                                        color = Am.HomeInk,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                            val isPerm = user.suspensionStatus == "perm_suspended"
+                            val isTemp = user.suspensionStatus == "temp_suspended"
+                            val isSuspended = isPerm || isTemp
+                            val busyThis = moderatingUid == user.uid
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Am.HomeBg)
+                                    .border(
+                                        1.dp,
+                                        when {
+                                            isPerm -> Color(0xFFEF4444).copy(alpha = 0.55f)
+                                            isTemp -> Color(0xFFF59E0B).copy(alpha = 0.55f)
+                                            else -> Am.HomeLine.copy(alpha = 0.45f)
+                                        },
+                                        RoundedCornerShape(12.dp),
                                     )
+                                    .padding(11.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            user.displayName.ifBlank { user.email.ifBlank { user.uid } },
+                                            color = Am.HomeInk,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            buildString {
+                                                append(user.email.ifBlank { user.uid })
+                                                if (user.username.isNotBlank()) append(" (@${user.username})")
+                                            },
+                                            color = Am.HomeMid,
+                                            fontSize = 11.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            "${user.provider} • ${user.dailyUsed}/${user.dailyLimit} today • ${if (user.online) "Online now" else formatLoginStamp(user.lastActiveAtMs, user.lastLoginAt)}",
+                                            color = Am.HomeDim,
+                                            fontSize = 10.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        if (user.online) {
+                                            AdminPillBadge("ONLINE", Color(0xFF10B981))
+                                        }
+                                        when {
+                                            isPerm -> AdminPillBadge("PERMANENT", Color(0xFFEF4444))
+                                            isTemp -> AdminPillBadge("TEMP • ${formatRemainShort(user.suspendedUntilMs)}", Color(0xFFF59E0B))
+                                            else -> AdminPillBadge("ACTIVE", Color(0xFF10B981))
+                                        }
+                                    }
+                                }
+                                if (isSuspended && user.suspendReason.isNotBlank()) {
                                     Text(
-                                        "${user.provider} • ${user.dailyUsed}/${user.dailyLimit} today",
-                                        color = Am.HomeDim,
+                                        "Reason: ${user.suspendReason}",
+                                        color = if (isPerm) Color(0xFFEF4444) else Color(0xFFF59E0B),
                                         fontSize = 11.sp,
                                     )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                    if (isSuspended) {
+                                        Box(Modifier.weight(1f)) {
+                                            AdminActionTile(
+                                                label = if (busyThis) "Working..." else "Unsuspend",
+                                                accent = Color(0xFF10B981),
+                                                enabled = moderatingUid.isEmpty(),
+                                            ) {
+                                                applyModeration(user, "unsuspend")
+                                            }
+                                        }
+                                    }
+                                    if (!isTemp) {
+                                        Box(Modifier.weight(1f)) {
+                                            AdminActionTile(
+                                                label = "Temp Suspend",
+                                                accent = Color(0xFFF59E0B),
+                                                enabled = moderatingUid.isEmpty(),
+                                            ) {
+                                                suspendDurationInput = "24"
+                                                suspendUnit = "hours"
+                                                presetDurationMinutes = 0L
+                                                suspendReasonInput = user.suspendReason
+                                                tempTarget = user
+                                            }
+                                        }
+                                    }
+                                    if (!isPerm) {
+                                        Box(Modifier.weight(1f)) {
+                                            AdminActionTile(
+                                                label = "Perm Suspend",
+                                                accent = Color(0xFFEF4444),
+                                                enabled = moderatingUid.isEmpty(),
+                                            ) {
+                                                suspendReasonInput = user.suspendReason
+                                                permTarget = user
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -334,7 +529,7 @@ fun AdminControlCenterDialog(
                     }
                 }
 
-                val liveBrand = app.automotion.ui.home.AutoMotionUiSlots.liveBrand
+                val liveBrand = AutoMotionUiSlots.liveBrand
                 if (liveBrand.showBrandCredit && liveBrand.brandCredit.isNotBlank()) {
                     Text(
                         liveBrand.brandCredit,
@@ -342,6 +537,171 @@ fun AdminControlCenterDialog(
                         fontSize = 11.sp,
                         modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 6.dp),
                     )
+                }
+            }
+        }
+    }
+
+    tempTarget?.let { target ->
+        Dialog(onDismissRequest = { if (moderatingUid.isEmpty()) tempTarget = null }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Am.Card)
+                    .border(1.dp, Color(0xFFF59E0B).copy(alpha = 0.5f), RoundedCornerShape(20.dp))
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("Temporary Suspend User", color = Am.HomeInk, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(target.email.ifBlank { target.uid }, color = Am.HomeMid, fontSize = 12.sp)
+                Text("Quick Duration", color = Am.HomeDim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                    listOf(
+                        15L to "15 Min",
+                        60L to "1 Hour",
+                        360L to "6 Hours",
+                        1440L to "24 Hours",
+                        10080L to "7 Days",
+                        43200L to "30 Days",
+                    ).forEach { (mins, label) ->
+                        val picked = presetDurationMinutes == mins
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (picked) Color(0xFFF59E0B).copy(alpha = 0.22f) else Am.HomeBg)
+                                .border(1.dp, if (picked) Color(0xFFF59E0B) else Am.HomeLine.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                                .clickable {
+                                    presetDurationMinutes = mins
+                                    when {
+                                        mins >= 1440L && mins % 1440L == 0L -> {
+                                            suspendDurationInput = (mins / 1440L).toString()
+                                            suspendUnit = "days"
+                                        }
+                                        mins >= 60L && mins % 60L == 0L -> {
+                                            suspendDurationInput = (mins / 60L).toString()
+                                            suspendUnit = "hours"
+                                        }
+                                        else -> {
+                                            suspendDurationInput = mins.toString()
+                                            suspendUnit = "mins"
+                                        }
+                                    }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        ) {
+                            Text(label, color = if (picked) Color(0xFFF59E0B) else Am.HomeInk, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+                Text("Custom Duration", color = Am.HomeDim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        AdminInput(
+                            value = suspendDurationInput,
+                            hint = "24",
+                            keyboardType = KeyboardType.Number,
+                            onChange = { raw ->
+                                if (raw.all { it.isDigit() } && raw.length <= 5) {
+                                    suspendDurationInput = raw
+                                    presetDurationMinutes = 0L
+                                }
+                            },
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("mins" to "Min", "hours" to "Hrs", "days" to "Days").forEach { (u, lbl) ->
+                            val picked = suspendUnit == u
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (picked) Color(0xFF7C3AED) else Am.HomeBg)
+                                    .border(1.dp, Am.HomeLine.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        suspendUnit = u
+                                        presetDurationMinutes = 0L
+                                    }
+                                    .padding(horizontal = 9.dp, vertical = 8.dp),
+                            ) {
+                                Text(lbl, color = if (picked) Color.White else Am.HomeInk, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+                Text("Reason (Optional)", color = Am.HomeDim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                AdminInput(
+                    value = suspendReasonInput,
+                    hint = "e.g. Policy review or unusual usage",
+                    onChange = { if (it.length <= 180) suspendReasonInput = it },
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Box(Modifier.weight(1f)) {
+                        AdminBtn("Cancel", enabled = moderatingUid.isEmpty(), modifier = Modifier.fillMaxWidth()) { tempTarget = null }
+                    }
+                    Box(Modifier.weight(1f)) {
+                        AdminBtn(
+                            label = if (moderatingUid.isNotEmpty()) "Applying..." else "Suspend User",
+                            primary = true,
+                            enabled = moderatingUid.isEmpty(),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            val num = suspendDurationInput.trim().toLongOrNull() ?: 0L
+                            val mult = when (suspendUnit) {
+                                "days" -> 1440L
+                                "hours" -> 60L
+                                else -> 1L
+                            }
+                            val mins = (num * mult).coerceAtLeast(0L)
+                            if (mins < 1L) {
+                                statusMsg = "Enter a valid positive duration."
+                                statusErr = true
+                                return@AdminBtn
+                            }
+                            applyModeration(target, "temp_suspend", durationMinutes = mins, reason = suspendReasonInput)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    permTarget?.let { target ->
+        Dialog(onDismissRequest = { if (moderatingUid.isEmpty()) permTarget = null }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Am.Card)
+                    .border(1.dp, Color(0xFFEF4444).copy(alpha = 0.6f), RoundedCornerShape(20.dp))
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("Permanent Suspend User?", color = Color(0xFFEF4444), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "Block '${target.email.ifBlank { target.uid }}' from signing in, syncing, or using AutoMotion APIs until you manually unsuspend them.",
+                    color = Am.HomeMid,
+                    fontSize = 12.sp,
+                )
+                Text("Reason (Optional)", color = Am.HomeDim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                AdminInput(
+                    value = suspendReasonInput,
+                    hint = "e.g. Terms violation",
+                    onChange = { if (it.length <= 180) suspendReasonInput = it },
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Box(Modifier.weight(1f)) {
+                        AdminBtn("Cancel", enabled = moderatingUid.isEmpty(), modifier = Modifier.fillMaxWidth()) { permTarget = null }
+                    }
+                    Box(Modifier.weight(1f)) {
+                        AdminBtn(
+                            label = if (moderatingUid.isNotEmpty()) "Suspending..." else "Permanent Suspend",
+                            danger = true,
+                            enabled = moderatingUid.isEmpty(),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            applyModeration(target, "perm_suspend", reason = suspendReasonInput)
+                        }
+                    }
                 }
             }
         }
@@ -400,6 +760,7 @@ private fun AdminBtn(
     primary: Boolean = false,
     danger: Boolean = false,
     enabled: Boolean = true,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val bg = when {
@@ -415,7 +776,7 @@ private fun AdminBtn(
         else -> Am.HomeInk
     }
     Box(
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(11.dp))
             .background(bg)
             .border(1.dp, if (danger) Color(0xFFEF4444).copy(alpha = 0.45f) else Color.Transparent, RoundedCornerShape(11.dp))
@@ -425,6 +786,51 @@ private fun AdminBtn(
     ) {
         Text(label, color = col, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
+}
+
+@Composable
+private fun AdminActionTile(
+    label: String,
+    accent: Color,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(9.dp))
+            .background(accent.copy(alpha = if (enabled) 0.15f else 0.06f))
+            .border(1.dp, accent.copy(alpha = if (enabled) 0.5f else 0.2f), RoundedCornerShape(9.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = if (enabled) accent else Am.HomeDim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+private fun formatRemainShort(untilMs: Long): String {
+    val remMs = (untilMs - System.currentTimeMillis()).coerceAtLeast(0L)
+    if (remMs <= 0L) return "Expired"
+    val totalMins = ((remMs + 59_999L) / 60_000L).coerceAtLeast(1L)
+    val days = totalMins / 1440L
+    val hours = (totalMins % 1440L) / 60L
+    val mins = totalMins % 60L
+    return when {
+        days > 0L && hours > 0L -> "${days}d ${hours}h left"
+        days > 0L -> "${days}d left"
+        hours > 0L && mins > 0L -> "${hours}h ${mins}m left"
+        hours > 0L -> "${hours}h left"
+        else -> "${mins}m left"
+    }
+}
+
+private fun formatLoginStamp(lastActiveAtMs: Long, iso: String): String {
+    val ts = if (lastActiveAtMs > 0L) lastActiveAtMs else runCatching {
+        java.time.Instant.parse(iso).toEpochMilli()
+    }.getOrDefault(0L)
+    if (ts <= 0L) return "Seen recently"
+    return SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()).format(Date(ts))
 }
 
 @Composable

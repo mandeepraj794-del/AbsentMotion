@@ -97,6 +97,12 @@ data class AdminUserSummary(
     val dailyUsed: Int,
     val dailyLimit: Int,
     val lastLoginAt: String,
+    val username: String = "",
+    val lastActiveAtMs: Long = 0L,
+    val online: Boolean = false,
+    val suspensionStatus: String = "active",
+    val suspendedUntilMs: Long = 0L,
+    val suspendReason: String = "",
 )
 
 data class AdminOverviewPayload(
@@ -809,6 +815,12 @@ class FirebaseAuthClient(
                                         dailyUsed = u.optInt("dailyUsed", 0),
                                         dailyLimit = u.optInt("dailyLimit", 100),
                                         lastLoginAt = u.optString("lastLoginAt", ""),
+                                        username = u.optString("username", ""),
+                                        lastActiveAtMs = u.optLong("lastActiveAtMs", 0L),
+                                        online = u.optBoolean("online", false),
+                                        suspensionStatus = u.optString("suspensionStatus", "active"),
+                                        suspendedUntilMs = u.optLong("suspendedUntilMs", 0L),
+                                        suspendReason = u.optString("suspendReason", ""),
                                     ),
                                 )
                             }
@@ -831,6 +843,56 @@ class FirebaseAuthClient(
                 } finally {
                     conn.disconnect()
                 }
+            }
+        }
+    }
+
+    suspend fun moderateAdminUser(
+        targetUid: String,
+        action: String,
+        durationMinutes: Long = 0L,
+        reason: String = "",
+    ): Result<Pair<String, AdminUserSummary>> {
+        val session = sessionStore.currentSession()
+        if (session == null || !session.isServerVerifiedAdmin || SecurityGuard.isCompromised(context)) {
+            return Result.failure(IllegalStateException("Server-verified admin session required."))
+        }
+        val token = sessionStore.idToken().orEmpty()
+        if (token.isBlank()) {
+            return Result.failure(IllegalStateException("Admin session expired. Log in again."))
+        }
+        if (!GeminiErrorMapper.isNetworkConnected(context)) {
+            return Result.failure(IllegalStateException("No internet connection."))
+        }
+        val cert = SecurityGuard.currentCertSha256(context)
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val payload = JSONObject()
+                    .put("targetUid", targetUid)
+                    .put("action", action)
+                    .put("durationMinutes", durationMinutes)
+                    .put("reason", reason.trim())
+                    .put("cert_sha256", cert)
+                val obj = postAuthedBackend("/api/admin/users/suspend", payload, token)
+                val u = obj.optJSONObject("user") ?: JSONObject()
+                val updated = AdminUserSummary(
+                    uid = u.optString("uid", targetUid),
+                    email = u.optString("email", ""),
+                    displayName = u.optString("displayName", ""),
+                    provider = u.optString("provider", ""),
+                    dailyUsed = u.optInt("dailyUsed", 0),
+                    dailyLimit = u.optInt("dailyLimit", 100),
+                    lastLoginAt = u.optString("lastLoginAt", ""),
+                    username = u.optString("username", ""),
+                    lastActiveAtMs = u.optLong("lastActiveAtMs", 0L),
+                    online = u.optBoolean("online", false),
+                    suspensionStatus = u.optString("suspensionStatus", "active"),
+                    suspendedUntilMs = u.optLong("suspendedUntilMs", 0L),
+                    suspendReason = u.optString("suspendReason", ""),
+                )
+                obj.optString("message").ifBlank { "Updated user status." } to updated
+            }.recoverCatching { err ->
+                throw normalizeFailure(err)
             }
         }
     }
